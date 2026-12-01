@@ -189,3 +189,24 @@ EXCEPTION
    Trans_No :=0;
 end;
 /
+
+
+ ELSIF p_flag = 'Press_SaleConfirm_New' THEN
+    
+
+    select v_spliter_a(6) into v_Trans_No from dual;
+    
+    
+     Press_SaleConfirm_New
+        (
+         QuotNo       => v_spliter_a(1),
+         ReceivedAmnt => TO_NUMBER(TRIM(v_spliter_a(2))),
+         discount     => TO_NUMBER(TRIM(v_spliter_a(3))),
+         DebtorAmt    => TO_NUMBER(TRIM(v_spliter_a(4))),
+         UserID       => v_spliter_a(5),
+         Trans_No     => v_Trans_No,               
+         ProductData  => v_spliter_a(7)
+        );
+
+      OPEN p_as_outresult FOR
+       select v_Trans_No as RES  from dual;
