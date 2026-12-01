@@ -1,1 +1,191 @@
 
+create or replace procedure mana0809.Press_SaleConfirm_New
+(
+ QuotNo       in  varchar2,
+ ReceivedAmnt in  number,
+ discount     in  number,
+ DebtorAmt    in  number,
+ UserID       in  varchar2,
+ Trans_No     out number,
+ ProductData  in  varchar2
+)
+is
+cursor auto_cur is select a.quot_no,a.product_id,a.produced_quantiy,a.rate,(a.produced_quantiy*a.rate) from  TBL_PRESS_QUOT_DTL a  where a.quot_no=QuotNo;
+cur_rw  auto_cur%rowtype;
+
+   custid    varchar2(14);
+   ProductID number;
+   Quantity  number;
+
+   Descr              varchar2(100);
+   CustName           varchar2(100);
+   Narration          varchar2(100);
+   TransNo1           number ;
+   FinAccount         number ; /*Manapuram Finance */
+   SalAccount         number ; /*Sales Account No. */
+   ExciseAccount      number;/*Excise Account No*/
+   DISCAccount        number ; /*DISCOUNT Account No. */
+   CostRate           number ; /*CostRate Account No. */
+
+   total_Excise    number:=0;
+   totalSale          number:=0;
+   ErrStatus          number:=0;
+   paracc             number;
+   accno              number;
+   Product_data       array;
+   Product_dtl        array;
+   cnt1               number;
+   SaleCount          number;
+   GiveQuantity       number;
+   EndCount           number;
+   SaleStatus         varchar2(2);
+   SaleBill           number(5);
+   InvoiceNo      varchar2(20);
+   WorkID             number;
+   Cost               number;
+   ProductCost        number;
+
+   SaleCost           number:=0;
+   RawmatCost         number:=0;
+   ExciseAmt        number:=0;
+   SaleAmt            number:=0;
+   TodaySaleCount     number;
+   FirmID             number;
+   In_No              number;
+   In_No1            varchar2(10);
+   yr                varchar2(10);
+   
+   ----  CRF126039
+   CGST               NUMBER;
+   SGST               NUMBER;
+   CGST_AMT           NUMBER;
+   SGST_AMT           NUMBER;
+   ----
+   
+begin
+   Product_dtl    := array();
+   Product_data   := splitstr(ProductData,'!');
+   cnt1           := Product_data.count;
+   SaleCount      := 0;
+   ProductCost    := 0;
+   FirmID         := 25;
+   TransNo1       :=  Transno(FirmID,0);
+   FinAccount     := get_parameter(36,1,FirmID); /*Manapuram Finance */
+   SalAccount     := get_parameter(36,2,FirmID); /*Sales Account No. */
+   --VATAccount     := get_parameter(36,3,FirmID); /*VAT Account No. */
+   ExciseAccount  :=get_parameter (36,10,FirmID);/*Excise Account No*/
+   DISCAccount    := get_parameter(36,4,FirmID); /*DISCOUNT Account No. */
+   CostRate       := get_parameter(36,7,FirmID); /*CostRate Account No. */
+
+select cust_id into custid from TBL_PRESS_QUOTATION where QUOT_NO=QuotNo;
+SELECT parent_acc,account_no,customer_name into paracc,accno,CustName from tbl_press_customer where customer_id=custid;
+select count(*) into TodaySaleCount  from TBL_PRESS_SALE a where a.quotation_no=QuotNo and a.total_amount=ReceivedAmnt and to_date(a.sale_date)=to_date(sysdate);
+   if (TodaySaleCount>0) then
+       ROLLBACK;
+           Trans_No :=-99;
+       return;
+   end if;
+/*--------------------Product Details Update-----------------------------*/
+   for i in 1 .. cnt1 loop
+      Product_dtl   := splitstr(Product_data(i),'*');
+      ProductID     := Product_dtl(1);
+      GiveQuantity  := Product_dtl(3);
+      SaleAmt        :=Product_dtl(4);
+      ExciseAmt     :=Product_dtl(5);
+      UPDATE TBL_PRESS_QUOT_DTL a set a.given_quantity=nvl(a.given_quantity,0)+GiveQuantity where a.quot_no=QuotNo and a.product_id=ProductID;
+      select count(*) into SaleCount from TBL_PRESS_SALE a where a.quotation_no=QuotNo;
+      SaleCount := SaleCount + 1;
+      SaleBill  := keyvalue(FirmID,0,9,36);
+      In_No := keyvalue(FirmID,0,10,36);
+      In_No1 :=  LPAD(In_No,4,'0');
+      
+      SELECT  EXTRACT (YEAR FROM ADD_MONTHS (SYSDATE, -3)) || '-' || substr(EXTRACT (YEAR FROM ADD_MONTHS (SYSDATE, 9)),-2,2) into yr  FROM DUAL;
+      
+      InvoiceNo:=In_No1 || '/' || yr;
+      
+      insert into tbl_press_sale_dtl  (quotation_no,  product_id,    quantity,          rate,   vat_rate,   vat_amount,   sale_amount,  excise_amount,   sale_no,      bill_no   ,invoice_no,store_order_id)
+      select           a.quot_no,       a.product_id,  GiveQuantity,  a.rate, 0.00,         0.00,              SaleAmt,        ExciseAmt,        SaleCount,  SaleBill  ,InvoiceNo,STORE_ORD_ID    from TBL_PRESS_QUOT_DTL a   where a.quot_no = QuotNo;
+      insert into tbl_press_sale(quotation_no,customer_id,total_amount    ,discount_amount  ,sale_date,status,sale_no    ,bill_no,  invoice_no)
+                                 values(QuotNo      ,custid           ,ReceivedAmnt ,discount               ,sysdate  ,'S'     ,SaleCount,SaleBill, InvoiceNo);
+      select a.work_id into WorkID from TBL_PRESS_JOBS  a where a.quotation_no=QuotNo and a.product_id=ProductID;
+      select nvl(a.cost,0) into Cost from TBL_PRESS_GOODS_STOCK a where a.product_id=ProductID and a.work_id=WorkID;
+      ProductCost   := ProductCost + Cost;
+      SaleCost   := SaleCost   + SaleAmt;
+      RawmatCost := RawmatCost + ProductCost * GiveQuantity;
+      totalSale  := totalSale  + SaleAmt;
+  
+      total_Excise:= total_Excise + ExciseAmt;
+   end loop;
+      RawmatCost := RawmatCost * CostRate/100; --> 120/100
+     if (RawmatCost>SaleCost and QuotNo not in('23000036000712','23000036000643')) then
+               ROLLBACK;
+         Trans_No :=-99;
+         return;
+     end if;
+
+     select count(*) into EndCount from TBL_PRESS_JOBS a where a.end_dt is not null and a.quotation_no=QuotNo and a.quotation_no in(select t.quot_no from tbl_press_quot_dtl t where t.quot_no=QuotNo and nvl(t.produced_quantiy,0)=nvl(t.given_quantity,0));
+     if (EndCount=0) then
+        SaleStatus:='P';
+     else
+       SaleStatus:='S';
+     end if;
+     update TBL_PRESS_QUOTATION set STATUS=SaleStatus where QUOT_NO=QuotNo;
+      open auto_cur;
+      loop
+         fetch auto_cur into cur_rw;
+         exit when auto_cur%notfound;
+               update TBL_PRESS_GOODS a set  a.quantity=cur_rw.produced_quantiy ,  a.qty_removed = nvl(a.qty_removed,0)+GiveQuantity, a.qty_removed_dt = sysdate where  product_id=cur_rw.product_id;
+      end loop;
+/*--------------------------------------------------------------------------------------*/
+   descr:='GOODS DELIVERED-' ||QuotNo;
+   Narration:='BEING THE GOODS SENT TO HO FOR CONSUMPTION-' || CustName;
+   
+    ---MAFOUNDATION --- CRF126039
+   if (custid='23000036000024') then
+     
+     SalAccount     := get_parameter(36,15,FirmID);
+     FinAccount     := get_parameter(36,14,FirmID);
+     CGST           := get_parameter(36,17,FirmID);
+     SGST           := get_parameter(36,16,FirmID);
+     
+     CGST_AMT       := total_Excise / 2;
+     SGST_AMT       := total_Excise / 2;
+     
+   end if;
+   -----
+   
+   if (custid='23000036000002') then
+      SalAccount     := get_parameter(36,8,FirmID); /*Sales Account No. */
+   end if;
+   INSERT INTO tbl_press_entry_transfer(parent_acc  ,account_no,trans_no,tra_dt    ,total_amount   ,vat_amount,excise_amount,discount_amount,status)
+                                                      values(paracc      ,accno          ,TransNo1,sysdate,ReceivedAmnt ,0.00           ,total_Excise    ,discount       ,'S'          );
+   if (ReceivedAmnt>0) then
+       INSERTTOACCTRAN(FinAccount,0,Descr,ReceivedAmnt,0,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');
+   end if;
+   if (totalSale>0) then
+       INSERTTOACCTRAN(SalAccount,0,Descr,0,totalSale,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');
+   end if;
+    if total_Excise > 0 then
+      ------ CRF126039
+      IF (custid='23000036000024') THEN
+         INSERTTOACCTRAN(CGST,0,Descr,0,CGST_AMT,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F'); 
+         INSERTTOACCTRAN(SGST,0,Descr,0,SGST_AMT,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');   
+        ELSE
+         INSERTTOACCTRAN(ExciseAccount,40006,Descr,0,total_Excise,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');
+      END IF;
+   end if;
+    if DebtorAmt>0 then /*--------PART PAYMENT---------*/
+         INSERTTOACCTRAN(paracc,accno,Descr,DebtorAmt,0,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');
+   end if;
+   if discount>0 then
+         INSERTTOACCTRAN(DISCAccount,0,Descr,discount,0,0,FirmID,null,null,null,CustName,Narration,UserID,TransNo1,ErrStatus,sysdate,'F');
+   end if;
+   Trans_No:=TransNo1;
+
+EXCEPTION
+   WHEN OTHERS THEN
+      ROLLBACK;
+     insert into dayend_error_log values (sysdate,'ERROR FOUND IN-'||dbms_utility.format_error_backtrace||', ERROR OCCURED-'||dbms_utility.format_error_stack,dbms_utility.format_call_stack);
+   Trans_No :=0;
+end;
+/
