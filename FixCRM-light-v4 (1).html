@@ -1,1 +1,767 @@
 
+payment_file_upload_repo.dart
+
+import 'dart:convert';
+import '../../../../../../../../core/helpers/cache_helper/app_cache_helper.dart';
+import '../../../../../../../../core/helpers/encryption/app_encryption_helper.dart';
+import '../../../../../../../../core/helpers/encryption/encryption_value.dart';
+import '../../../../../../../../core/helpers/network/api_endpoints.dart';
+import '../../../../../../../../core/helpers/network/network_api_services.dart';
+
+class PaymentFileUploadRepo {
+  final _apiService = NetworkApiServices();
+  final _appCacheHelper = AppCacheHelper();
+  final _appDecryptHelper = AppEncryptionHelper();
+
+  Future<String> _getToken() async {
+    final token = await _appCacheHelper.getData("token");
+    return token?.toString() ?? '';
+  }
+
+  Future<String> _getDecryptedEmpId() async {
+    final encrptEmpId = await _appCacheHelper.getData("empCode");
+    return _appDecryptHelper.decryptData(
+      data: encrptEmpId.toString(),
+      baseKey: EncryptionValue.keyAsString,
+      ivKey: EncryptionValue.ivAsString,
+    );
+  }
+
+  Future<dynamic> checkAccess() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "PAYMENT_REPORT";
+    final String pPageval = "GETACCESSRESPONSEUPLOAD*$empId";
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+
+  Future<dynamic> postPaymentResponse({
+    required String fileName,
+    required List> selectedRows,
+  }) async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+
+    final String serializedRows = jsonEncode(selectedRows);
+    final Map<String, dynamic> body = {
+      "p_flag": "PAYMENT_RESPONSE_UPLOAD",
+      "p_pageval": "$fileName¥$empId",
+      "p_paraval": serializedRows,
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+}
+
+
+
+      payment_file_upload_controller.dart
+
+
+      import 'dart:typed_data';
+import 'package:excel/excel.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/payment_file_upload_repo.dart';
+
+class PaymentFileUploadController extends ChangeNotifier {
+  static const int maxRowCount = 1000;
+
+  final _api = PaymentFileUploadRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool _isDisposed = false;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  String? uploadedFileName;
+  List<String> tableHeaders = [];
+  List> uploadedRows = [];
+  Set<int> selectedRowIndices = {};
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = result.first as Map<String, dynamic>;
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString()) == 0) {
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+        }
+      }
+    } catch (e) {
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> pickAndParseExcel() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls'],
+        withData: true,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final pickedFile = result.files.first;
+      final Uint8List? bytes = pickedFile.bytes;
+
+      if (bytes == null) {
+        CustomToast.showCustomErrorToast(
+          message: "Unable to read the selected Excel file",
+        );
+        return;
+      }
+
+      isLoading = true;
+      _safeNotify();
+
+      final excel = Excel.decodeBytes(bytes);
+      if (excel.tables.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "The uploaded Excel workbook has no sheets",
+        );
+        return;
+      }
+
+      final firstSheetName = excel.tables.keys.first;
+      final sheet = excel.tables[firstSheetName];
+
+      if (sheet == null || sheet.rows.length <= 1) {
+        CustomToast.showCustomErrorToast(
+          message: "No data rows found in the uploaded Excel file",
+        );
+        return;
+      }
+
+      final rawHeaders = sheet.rows.first;
+      final headers = <String>[];
+      for (int i = 0; i < rawHeaders.length; i++) {
+        final cellText = rawHeaders[i]?.value?.toString().trim() ?? '';
+        headers.add(cellText.isEmpty ? 'Column ${i + 1}' : cellText);
+      }
+
+      final dataRows = sheet.rows.skip(1).where((row) {
+        return row.any(
+          (cell) =>
+              cell?.value != null && cell!.value.toString().trim().isNotEmpty,
+        );
+      }).toList();
+
+      if (dataRows.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "No valid records found in the Excel file",
+        );
+        return;
+      }
+
+      if (dataRows.length > maxRowCount) {
+        alertMessage =
+            "Maximum allowed row count is $maxRowCount. Your file contains ${dataRows.length} rows.";
+        return;
+      }
+
+      final parsedList = >[];
+      for (final row in dataRows) {
+        final rowMap = <String, dynamic>{};
+        for (int colIndex = 0; colIndex < headers.length; colIndex++) {
+          final cellValue =
+              colIndex < row.length ? row[colIndex]?.value?.toString() ?? '' : '';
+          rowMap[headers[colIndex]] = cellValue.trim();
+        }
+        parsedList.add(rowMap);
+      }
+
+      uploadedFileName = pickedFile.name;
+      tableHeaders = headers;
+      uploadedRows = parsedList;
+      selectedRowIndices = Set<int>.from(
+        List<int>.generate(parsedList.length, (index) => index),
+      );
+
+      CustomToast.showCustomToast(
+        message: "Loaded ${parsedList.length} rows from ${pickedFile.name}",
+      );
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Invalid or corrupted Excel file",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  void toggleRowSelection(int index, bool? isSelected) {
+    if (isSelected == true) {
+      selectedRowIndices.add(index);
+    } else {
+      selectedRowIndices.remove(index);
+    }
+    _safeNotify();
+  }
+
+  void toggleSelectAll(bool? selectAll) {
+    if (selectAll == true) {
+      selectedRowIndices = Set<int>.from(
+        List<int>.generate(uploadedRows.length, (index) => index),
+      );
+    } else {
+      selectedRowIndices.clear();
+    }
+    _safeNotify();
+  }
+
+  void clearUploadedFile() {
+    uploadedFileName = null;
+    tableHeaders.clear();
+    uploadedRows.clear();
+    selectedRowIndices.clear();
+    _safeNotify();
+  }
+
+  Future<void> confirmAndPostData() async {
+    if (uploadedRows.isEmpty || uploadedFileName == null) {
+      CustomToast.showCustomErrorToast(
+        message: "Please upload an Excel file first",
+      );
+      return;
+    }
+
+    if (selectedRowIndices.isEmpty) {
+      CustomToast.showCustomErrorToast(
+        message: "Select at least one row to post",
+      );
+      return;
+    }
+
+    final sortedIndices = selectedRowIndices.toList()..sort();
+    final rowsToPost =
+        sortedIndices.map((index) => uploadedRows[index]).toList();
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.postPaymentResponse(
+        fileName: uploadedFileName!,
+        selectedRows: rowsToPost,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response != null &&
+          response['data'] != null &&
+          response['status'] == 200) {
+        final resultValue = _extractFirstValue(response);
+        if (resultValue != null && resultValue.contains('±')) {
+          alertMessage = resultValue.split('±')[1];
+        } else {
+          alertMessage =
+              "Successfully posted ${rowsToPost.length} payment response records.";
+        }
+        clearUploadedFile();
+      } else {
+        alertMessage = "Failed to post payment response data.";
+      }
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Unexpected error while posting data",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res != null && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    return res?['data']?['result'];
+  }
+
+  String? _extractFirstValue(dynamic res) {
+    final resultList = _extractResultList(res);
+    if (resultList != null && resultList.isNotEmpty) {
+      final firstMap = resultList.first;
+      if (firstMap is Map && firstMap.isNotEmpty) {
+        return firstMap.values.first.toString();
+      }
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
+
+payment_file_upload_page.dart
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_button.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
+import '../controller/payment_file_upload_controller.dart';
+
+class PaymentFileUploadPage extends StatelessWidget {
+  const PaymentFileUploadPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
+
+    return ChangeNotifierProvider(
+      create: (_) => PaymentFileUploadController()..loadInitialData(),
+      child: Consumer<PaymentFileUploadController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
+          }
+
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'PAYMENT RESPONSE UPDATE'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor
+                                    .withValues(alpha: 0.7),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildUploadContainer(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildUploadContainer(
+    BuildContext context,
+    PaymentFileUploadController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    final bool allSelected = provider.uploadedRows.isNotEmpty &&
+        provider.selectedRowIndices.length == provider.uploadedRows.length;
+
+    return Container(
+      width: isTablet ? size.width * 0.78 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'PAYMENT RESPONSE UPDATE',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const CustomText(
+                        text:
+                            'Maximum Row Count - ${PaymentFileUploadController.maxRowCount}',
+                        fontSize: 12,
+                        fontFamily: 'poppinsBold',
+                        color: Color(0xFFC20000),
+                      ),
+                      if (provider.uploadedRows.isNotEmpty)
+                        CustomText(
+                          text:
+                              'Selected: ${provider.selectedRowIndices.length} / ${provider.uploadedRows.length}',
+                          fontSize: 12,
+                          fontFamily: 'poppinsSemiBold',
+                          color: const Color(0xFF1D334A),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: AppColor.dividerColor),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 10,
+                      children: [
+                        const CustomText(
+                          text: 'Response File :',
+                          fontSize: 13,
+                          fontFamily: 'poppinsSemiBold',
+                          color: Color(0xFF1D334A),
+                        ),
+                        CustomButton(
+                          text: 'UPLOAD',
+                          txtColor: Colors.white,
+                          btnColor: const Color(0xFF33475C),
+                          borderRadious: 6,
+                          width: 120,
+                          height: 34,
+                          onPressed: provider.pickAndParseExcel,
+                        ),
+                        if (provider.uploadedFileName != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFAEBD7),
+                              border: Border.all(color: AppColor.dividerColor),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.table_chart_outlined,
+                                  size: 16,
+                                  color: Color(0xFF1D334A),
+                                ),
+                                const SizedBox(width: 6),
+                                CustomText(
+                                  text: provider.uploadedFileName!,
+                                  fontSize: 12,
+                                  fontFamily: 'poppinsSemiBold',
+                                  color: Colors.black,
+                                ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: provider.clearUploadedFile,
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 16,
+                                    color: Color(0xFFC20000),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(color: AppColor.dividerColor, thickness: 1),
+                  const SizedBox(height: 12),
+                  if (provider.uploadedRows.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      height: 160,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: AppColor.dividerColor),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Center(
+                        child: CustomText(
+                          text:
+                              'Upload an Excel file (.xlsx / .xls) to preview and select data rows',
+                          fontSize: 12,
+                          fontFamily: 'poppinsRegular',
+                          color: Colors.black54,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      constraints: const BoxConstraints(maxHeight: 420),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: AppColor.dividerColor),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            headingRowColor: WidgetStateProperty.resolveWith(
+                              (_) => const Color(0xFF33475C),
+                            ),
+                            headingTextStyle: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontFamily: 'poppinsSemiBold',
+                            ),
+                            dataTextStyle: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 11,
+                              fontFamily: 'poppinsRegular',
+                            ),
+                            border: TableBorder.all(
+                              color: AppColor.dividerColor,
+                            ),
+                            columns: [
+                              DataColumn(
+                                label: Checkbox(
+                                  value: allSelected,
+                                  onChanged: provider.toggleSelectAll,
+                                  activeColor: Colors.white,
+                                  checkColor: const Color(0xFF33475C),
+                                  side: const BorderSide(color: Colors.white),
+                                ),
+                              ),
+                              const DataColumn(label: Text('Row #')),
+                              ...provider.tableHeaders.map(
+                                (header) => DataColumn(label: Text(header)),
+                              ),
+                            ],
+                            rows: List.generate(provider.uploadedRows.length, (
+                              index,
+                            ) {
+                              final row = provider.uploadedRows[index];
+                              final isSelected =
+                                  provider.selectedRowIndices.contains(index);
+                              return DataRow(
+                                selected: isSelected,
+                                onSelectChanged: (val) =>
+                                    provider.toggleRowSelection(index, val),
+                                cells: [
+                                  DataCell(
+                                    Checkbox(
+                                      value: isSelected,
+                                      onChanged: (val) => provider
+                                          .toggleRowSelection(index, val),
+                                      activeColor: const Color(0xFF1D334A),
+                                    ),
+                                  ),
+                                  DataCell(Text('${index + 1}')),
+                                  ...provider.tableHeaders.map(
+                                    (header) => DataCell(
+                                      Text(row[header]?.toString() ?? ''),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CustomButton(
+                text: 'CONFIRM',
+                txtColor: Colors.white,
+                btnColor: AppColor.card5Title,
+                borderRadious: 8,
+                width: isTablet ? 140 : 120,
+                height: 36,
+                onPressed: provider.confirmAndPostData,
+              ),
+              const SizedBox(width: 15),
+              CustomButton(
+                text: 'EXIT',
+                txtColor: Colors.white,
+                btnColor: AppColor.errorTxt,
+                borderRadious: 8,
+                width: isTablet ? 140 : 120,
+                height: 36,
+                onPressed: () => context.pop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+}
+        
+    
+
+    
