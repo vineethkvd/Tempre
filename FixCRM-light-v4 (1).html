@@ -1,1 +1,893 @@
 
+import '../../../../../../../../core/helpers/cache_helper/app_cache_helper.dart';
+import '../../../../../../../../core/helpers/encryption/app_encryption_helper.dart';
+import '../../../../../../../../core/helpers/encryption/encryption_value.dart';
+import '../../../../../../../../core/helpers/network/api_endpoints.dart';
+import '../../../../../../../../core/helpers/network/network_api_services.dart';
+
+class PaymentFileDownloadRepo {
+  final _apiService = NetworkApiServices();
+  final _appCacheHelper = AppCacheHelper();
+  final _appDecryptHelper = AppEncryptionHelper();
+
+  Future<String> _getToken() async {
+    final token = await _appCacheHelper.getData("token");
+    return token?.toString() ?? '';
+  }
+
+  Future<String> _getDecryptedEmpId() async {
+    final encrptEmpId = await _appCacheHelper.getData("empCode");
+    return _appDecryptHelper.decryptData(
+      data: encrptEmpId.toString(),
+      baseKey: EncryptionValue.keyAsString,
+      ivKey: EncryptionValue.ivAsString,
+    );
+  }
+
+  Future<dynamic> checkAccess() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "MANPAYDOWNLOAD_ACCESS";
+    final String pPageval = empId;
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+
+  Future<dynamic> radioAccessChk() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "MANPAYDOWNLOAD_DROP_ACCESS";
+    final String pPageval = empId;
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+
+  Future<dynamic> getPaymentFiles({
+    required int loanCategory,
+    required int payMode,
+  }) async {
+    final token = await _getToken();
+    final Map<String, dynamic> body = {
+      "p_flag": "PAYMENT_REPORT",
+      "p_pageval": "GETPAYMENTFILESUMMARY*$loanCategory¥$payMode",
+      "p_paraval": "1",
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+
+  Future<dynamic> downloadBatchFile({
+    required int loanCategory,
+    required int payMode,
+    required String fileName,
+  }) async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    final Map<String, dynamic> body = {
+      "p_flag": "PAYMENT_REPORT",
+      "p_pageval":
+          "DOWNLOADPAYMENTFILE*$loanCategory¥$payMode¥$fileName¥$empId",
+      "p_paraval": "1",
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+
+  Future<dynamic> updateDownloadedStatus({
+    required int loanCategory,
+    required int payMode,
+    required String fileName,
+    required String status,
+  }) async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    final Map<String, dynamic> body = {
+      "p_flag": "PAYMENT_REPORT",
+      "p_pageval":
+          "UPDATEPAYMENTFILESTATUS*$loanCategory¥$payMode¥$fileName¥$status¥$empId",
+      "p_paraval": "1",
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+}
+
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:universal_html/html.dart' as html;
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/payment_file_download_repo.dart';
+
+class PaymentFileDownloadController extends ChangeNotifier {
+  final PaymentFileDownloadRepo _api = PaymentFileDownloadRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool _isDisposed = false;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  bool isDisbursementEnabled = false;
+  bool isOthersEnabled = false;
+
+  int? loanCategory;
+  int? payMode;
+
+  List> fileSummaryList = [];
+  Map<String, bool?> rowDownloadSelections = {};
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+    _safeNotify();
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString()) == 0) {
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      await radioAccessChk();
+    } catch (e) {
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> radioAccessChk() async {
+    final response = await _api.radioAccessChk();
+    if (_handleUnauthorized(response)) return;
+
+    final result = _extractResultList(response);
+    if (result != null && result.isNotEmpty && result.first is Map) {
+      final firstMap = Map<String, dynamic>.from(result.first as Map);
+      final accessVal = firstMap.values.isNotEmpty
+          ? int.tryParse(firstMap.values.first.toString().trim()) ?? 0
+          : 0;
+
+      if (accessVal == 1) {
+        isDisbursementEnabled = true;
+        isOthersEnabled = false;
+        loanCategory = 1;
+      } else if (accessVal == 2) {
+        isDisbursementEnabled = false;
+        isOthersEnabled = true;
+        loanCategory = 2;
+      } else if (accessVal == 3) {
+        isDisbursementEnabled = true;
+        isOthersEnabled = true;
+        loanCategory = 1;
+      } else {
+        isDisbursementEnabled = false;
+        isOthersEnabled = false;
+        loanCategory = null;
+      }
+    }
+  }
+
+  Future<void> updateLoanCategory(int value) async {
+    if (value == 1 && !isDisbursementEnabled) return;
+    if (value == 2 && !isOthersEnabled) return;
+    if (loanCategory == value) return;
+
+    loanCategory = value;
+    fileSummaryList.clear();
+    rowDownloadSelections.clear();
+    _safeNotify();
+
+    if (payMode != null) {
+      await fetchPaymentFiles();
+    }
+  }
+
+  Future<void> updatePayMode(int value) async {
+    if (payMode == value) return;
+
+    payMode = value;
+    rowDownloadSelections.clear();
+    _safeNotify();
+
+    if (loanCategory != null) {
+      await fetchPaymentFiles();
+    }
+  }
+
+  Future<void> fetchPaymentFiles() async {
+    if (loanCategory == null || payMode == null) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.getPaymentFiles(
+        loanCategory: loanCategory!,
+        payMode: payMode!,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      fileSummaryList = _extractMapList(response);
+      rowDownloadSelections.clear();
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Failed to load payment file details",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> onStatusChanged(String fileName, bool isYes) async {
+    if (fileName.isEmpty || loanCategory == null || payMode == null) return;
+
+    rowDownloadSelections[fileName] = isYes;
+    _safeNotify();
+
+    if (!isYes) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.updateDownloadedStatus(
+        loanCategory: loanCategory!,
+        payMode: payMode!,
+        fileName: fileName,
+        status: "Y",
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response is Map && response['status'] == 200) {
+        CustomToast.showCustomToast(
+          message: "Status updated for $fileName",
+        );
+        await fetchPaymentFiles();
+      } else {
+        rowDownloadSelections[fileName] = null;
+        CustomToast.showCustomErrorToast(
+          message: "Failed to update download status",
+        );
+      }
+    } catch (e) {
+      rowDownloadSelections[fileName] = null;
+      CustomToast.showCustomErrorToast(
+        message: "Error updating download status",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> downloadFile(String fileName) async {
+    if (fileName.isEmpty || loanCategory == null || payMode == null) {
+      CustomToast.showCustomErrorToast(
+        message: "Unable to download file",
+      );
+      return;
+    }
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.downloadBatchFile(
+        loanCategory: loanCategory!,
+        payMode: payMode!,
+        fileName: fileName,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      final resultList = _extractResultList(response);
+      if (resultList != null && resultList.isNotEmpty) {
+        final first = resultList.first;
+        String base64Content = "";
+        String downloadName = fileName;
+
+        if (first is Map) {
+          final firstMap = Map<String, dynamic>.from(first);
+          base64Content = (firstMap['FILE_DATA'] ??
+                  firstMap['BASE64'] ??
+                  firstMap['CONTENT'] ??
+                  firstMap.values.first)
+              .toString();
+          if (firstMap['FILE_NAME'] != null &&
+              firstMap['FILE_NAME'].toString().trim().isNotEmpty) {
+            downloadName = firstMap['FILE_NAME'].toString().trim();
+          }
+        } else {
+          base64Content = first.toString();
+        }
+
+        if (base64Content.trim().isEmpty) {
+          CustomToast.showCustomErrorToast(
+            message: "No downloadable content found",
+          );
+          return;
+        }
+
+        _triggerExcelDownloadFromBase64(base64Content, downloadName);
+        CustomToast.showCustomToast(
+          message: "Downloaded Excel file successfully",
+        );
+      } else {
+        CustomToast.showCustomErrorToast(
+          message: "No downloadable content found",
+        );
+      }
+    } catch (e) {
+      CustomToast.showCustomErrorToast(message: "Error downloading Excel file");
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  void _triggerExcelDownloadFromBase64(String base64String, String fileName) {
+    if (!kIsWeb) return;
+
+    final String cleanBase64 = base64String.contains(',')
+        ? base64String.split(',').last.replaceAll(RegExp(r'\s+'), '')
+        : base64String.replaceAll(RegExp(r'\s+'), '');
+
+    final Uint8List bytes = base64Decode(cleanBase64);
+
+    String excelFileName = fileName;
+    if (!excelFileName.toLowerCase().endsWith('.xlsx') &&
+        !excelFileName.toLowerCase().endsWith('.xls')) {
+      final int dotIndex = excelFileName.lastIndexOf('.');
+      final String baseName = dotIndex != -1
+          ? excelFileName.substring(0, dotIndex)
+          : excelFileName;
+      excelFileName = '$baseName.xlsx';
+    }
+
+    final blob = html.Blob(
+      [bytes],
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    final url = html.Url.createObjectUrlFromBlob(blob);
+    html.AnchorElement(href: url)
+      ..setAttribute("download", excelFileName)
+      ..click();
+    html.Url.revokeObjectUrl(url);
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  List> _extractMapList(dynamic res) {
+    final result = _extractResultList(res);
+    if (result == null) return [];
+
+    return result
+        .whereType()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
+
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
+import '../controller/payment_file_download_controller.dart';
+
+class PaymentFileDownloadPage extends StatelessWidget {
+  const PaymentFileDownloadPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
+
+    return ChangeNotifierProvider(
+      create: (_) => PaymentFileDownloadController()..loadInitialData(),
+      child: Consumer<PaymentFileDownloadController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
+          }
+
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'PAYMENT FILE DOWNLOAD'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor.withValues(
+                                  alpha: 0.7,
+                                ),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildMainCard(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainCard(
+    BuildContext context,
+    PaymentFileDownloadController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    return Container(
+      width: isTablet ? size.width * 0.8 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'PAYMENT FILE DOWNLOAD - SFTP',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF939393),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 24,
+                      children: [
+                        _buildRadioOption(
+                          'Disbursement',
+                          1,
+                          provider.loanCategory,
+                          provider.updateLoanCategory,
+                          disabled: !provider.isDisbursementEnabled,
+                        ),
+                        _buildRadioOption(
+                          'Others',
+                          2,
+                          provider.loanCategory,
+                          provider.updateLoanCategory,
+                          disabled: !provider.isOthersEnabled,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFBDBDBD),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 24,
+                      children: [
+                        _buildRadioOption(
+                          'IMPS',
+                          1,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                        _buildRadioOption(
+                          'NEFT/RTGS',
+                          2,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                        _buildRadioOption(
+                          'Direct Credit',
+                          3,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                        _buildRadioOption(
+                          'Other',
+                          4,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (provider.payMode != null) ...[
+                    const SizedBox(height: 16),
+                    _buildFileSummaryTable(provider),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFileSummaryTable(PaymentFileDownloadController provider) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 820),
+          child: DataTable(
+            showCheckboxColumn: false,
+            headingRowColor: WidgetStateProperty.resolveWith(
+              (_) => const Color(0xFF33475C),
+            ),
+            headingTextStyle: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontFamily: 'poppinsSemiBold',
+            ),
+            dataTextStyle: const TextStyle(
+              color: Colors.black,
+              fontSize: 11,
+              fontFamily: 'poppinsRegular',
+            ),
+            border: TableBorder.all(color: AppColor.dividerColor),
+            columns: const [
+              DataColumn(label: Text('File Name')),
+              DataColumn(label: Text('Count')),
+              DataColumn(label: Text('Amount')),
+              DataColumn(label: Text('Download')),
+              DataColumn(label: Text('Downloaded Status')),
+            ],
+            rows: provider.fileSummaryList.isEmpty
+                ? const [
+                    DataRow(
+                      cells: [
+                        DataCell(Text('No files available')),
+                        DataCell(Text('-')),
+                        DataCell(Text('-')),
+                        DataCell(Text('-')),
+                        DataCell(Text('-')),
+                      ],
+                    ),
+                  ]
+                : provider.fileSummaryList.map((row) {
+                    final fileName = row['FILE_NAME']?.toString() ?? '';
+                    final bool? selectedStatus =
+                        provider.rowDownloadSelections[fileName];
+
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(fileName)),
+                        DataCell(Text(row['COUNT']?.toString() ?? '0')),
+                        DataCell(Text(row['AMOUNT']?.toString() ?? '0.00')),
+                        DataCell(
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1D334A),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: const Size(105, 30),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                            onPressed: () => provider.downloadFile(fileName),
+                            icon: const Icon(Icons.download_rounded, size: 15),
+                            label: const Text(
+                              'Download',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontFamily: 'poppinsSemiBold',
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildStatusRadioCellOption(
+                                label: 'Yes',
+                                value: true,
+                                groupValue: selectedStatus,
+                                onTap: () =>
+                                    provider.onStatusChanged(fileName, true),
+                              ),
+                              const SizedBox(width: 12),
+                              _buildStatusRadioCellOption(
+                                label: 'No',
+                                value: false,
+                                groupValue: selectedStatus,
+                                onTap: () =>
+                                    provider.onStatusChanged(fileName, false),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusRadioCellOption({
+    required String label,
+    required bool value,
+    required bool? groupValue,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Radio<bool>(
+            value: value,
+            groupValue: groupValue,
+            onChanged: (_) => onTap(),
+            activeColor: const Color(0xFF1D334A),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontFamily: 'poppinsSemiBold',
+              color: Color(0xFF1D334A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRadioOption(
+    String title,
+    int value,
+    int? groupValue,
+    Function(int) onChanged, {
+    bool disabled = false,
+  }) {
+    return InkWell(
+      onTap: disabled ? null : () => onChanged(value),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Radio<int>(
+            value: value,
+            groupValue: groupValue,
+            onChanged: disabled
+                ? null
+                : (val) {
+                    if (val != null) onChanged(val);
+                  },
+            activeColor: const Color(0xFF1D334A),
+          ),
+          CustomText(
+            text: title,
+            fontSize: 12,
+            fontFamily: 'poppinsBold',
+            color: disabled ? Colors.black38 : const Color(0xFF1D334A),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+          
+
+
+          
+
+      
