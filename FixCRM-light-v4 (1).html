@@ -1,494 +1,419 @@
-
-import 'dart:convert';
-
-import 'package:excel/excel.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+import 'dart:math' as math;
+import 'package:data_table_2/data_table_2.dart';
 import 'package:flutter/material.dart';
-import 'package:universal_html/html.dart' as html;
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_download/controller/payment_file_download_controller.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
-import '../repository/payment_file_download_repo.dart';
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_button.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
 
-class PaymentFileDownloadController extends ChangeNotifier {
-  static const int maxRowCount = 1000;
+class PaymentFileUploadPage extends StatelessWidget {
+  const PaymentFileUploadPage({super.key});
 
-  final PaymentFileDownloadRepo _api = PaymentFileDownloadRepo();
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
 
-  bool isLoading = false;
-  bool isLoadingInitialData = false;
-  bool _isDisposed = false;
-  String? alertMessage;
-  bool isAuthError = false;
-  bool isSessionExpired = false;
+    return ChangeNotifierProvider(
+      create: (_) => PaymentFileDownloadController()..loadInitialData(),
+      child: Consumer<PaymentFileDownloadController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
 
-  int loanCategory = 1;
-  int payMode = 1;
-  int rowsPerPage = 5;
-  int uploadRowsPerPage = 10;
-  String? selectedFileName;
-  String? selectedBatchNo;
-
-  String? uploadedFileName;
-  List<String> tableHeaders = [];
-  List> uploadedRows = [];
-
-  List> fileSummaryList = [
-    {
-      'FILE_NAME': 'IMPS_GL_02122026_001.txt',
-      'COUNT': 45,
-      'AMOUNT': '1250000.00',
-      'DOWNLOAD_STATUS': 'NO',
-    },
-    {
-      'FILE_NAME': 'IMPS_GL_02122026_002.txt',
-      'COUNT': 28,
-      'AMOUNT': '745500.50',
-      'DOWNLOAD_STATUS': 'YES',
-    },
-    {
-      'FILE_NAME': 'IMPS_GL_02122026_003.txt',
-      'COUNT': 62,
-      'AMOUNT': '1890250.00',
-      'DOWNLOAD_STATUS': 'NO',
-    },
-  ];
-
-  List> batchDetailsList = [];
-  List> batchTransactionList = [];
-
-  void _safeNotify() {
-    if (!_isDisposed) {
-      notifyListeners();
-    }
-  }
-
-  void clearAlert() {
-    alertMessage = null;
-    isAuthError = false;
-    isSessionExpired = false;
-  }
-
-  void updateRowsPerPage(int? value) {
-    if (value == null || rowsPerPage == value) return;
-    rowsPerPage = value;
-    _safeNotify();
-  }
-
-  void updateUploadRowsPerPage(int? value) {
-    if (value == null || uploadRowsPerPage == value) return;
-    uploadRowsPerPage = value;
-    _safeNotify();
-  }
-
-  Future<void> loadInitialData() async {
-    isLoadingInitialData = true;
-    _safeNotify();
-
-    try {
-      final response = await _api.checkAccess();
-      if (_handleUnauthorized(response)) return;
-
-      final result = _extractResultList(response);
-      if (result != null && result.isNotEmpty && result.first is Map) {
-        final firstMap = Map<String, dynamic>.from(result.first as Map);
-        if (firstMap.values.isNotEmpty &&
-            num.tryParse(firstMap.values.first.toString()) == 0) {
-          isAuthError = true;
-          alertMessage = "You are not authorized to view this page";
-          return;
-        }
-      }
-      await fetchPaymentData();
-    } catch (e) {
-      alertMessage = "An unexpected error occurred. Please try again.";
-    } finally {
-      isLoadingInitialData = false;
-      _safeNotify();
-    }
-  }
-
-  Future<void> updateLoanCategory(int value) async {
-    if (value == 2 || loanCategory == value) return;
-    loanCategory = value;
-    selectedFileName = null;
-    selectedBatchNo = null;
-    batchTransactionList.clear();
-    await fetchPaymentData();
-  }
-
-  Future<void> updatePayMode(int value) async {
-    if (payMode == value) return;
-    payMode = value;
-    selectedFileName = null;
-    selectedBatchNo = null;
-    batchTransactionList.clear();
-    await fetchPaymentData();
-  }
-
-  Future<void> fetchPaymentData() async {
-    isLoading = true;
-    _safeNotify();
-
-    try {
-      final responses = await Future.wait([
-        _api.getPaymentFiles(loanCategory: loanCategory, payMode: payMode),
-        _api.getBatchDetails(loanCategory: loanCategory, payMode: payMode),
-      ]);
-
-      if (_handleUnauthorized(responses[0]) ||
-          _handleUnauthorized(responses[1])) {
-        return;
-      }
-
-      final fetchedFiles = _extractMapList(responses[0]);
-      if (fetchedFiles.isNotEmpty) {
-        fileSummaryList = fetchedFiles;
-      }
-      batchDetailsList = _extractMapList(responses[1]);
-    } catch (e) {
-      CustomToast.showCustomErrorToast(
-        message: "Failed to load payment file details",
-      );
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
-  }
-
-  Future<void> selectSummaryFile(String fileName) async {
-    selectedFileName = fileName;
-    selectedBatchNo = null;
-    isLoading = true;
-    _safeNotify();
-
-    try {
-      final response = await _api.getBatchDetails(
-        loanCategory: loanCategory,
-        payMode: payMode,
-        fileName: fileName,
-      );
-      if (_handleUnauthorized(response)) return;
-      batchDetailsList = _extractMapList(response);
-    } catch (e) {
-      CustomToast.showCustomErrorToast(message: "Failed to load batch details");
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
-  }
-
-  void selectBatchRow(Map<String, dynamic> batchRow) {
-    selectedBatchNo = batchRow['BATCH_NO']?.toString();
-    batchTransactionList = [batchRow];
-    _safeNotify();
-  }
-
-  Future<void> updateFileDownloadStatus({
-    required String fileName,
-    required bool isDownloaded,
-  }) async {
-    if (fileName.isEmpty) return;
-
-    isLoading = true;
-    _safeNotify();
-
-    try {
-      final response = await _api.updateDownloadedStatus(
-        loanCategory: loanCategory,
-        payMode: payMode,
-        fileName: fileName,
-        status: isDownloaded ? "Y" : "N",
-      );
-
-      if (_handleUnauthorized(response)) return;
-
-      if (response is Map && response['status'] == 200) {
-        final index = fileSummaryList.indexWhere(
-          (item) => item['FILE_NAME']?.toString() == fileName,
-        );
-        if (index != -1) {
-          fileSummaryList[index]['DOWNLOAD_STATUS'] = isDownloaded ? 'YES' : 'NO';
-        }
-        CustomToast.showCustomToast(
-          message:
-              "Download status updated to ${isDownloaded ? 'Yes' : 'No'} for $fileName",
-        );
-        await fetchPaymentData();
-      } else {
-        CustomToast.showCustomErrorToast(
-          message: "Failed to update download status",
-        );
-      }
-    } catch (e) {
-      CustomToast.showCustomErrorToast(
-        message: "Error updating download status",
-      );
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
-  }
-
-  Future<void> downloadFile(String targetIdentifier) async {
-    if (targetIdentifier.isEmpty) {
-      CustomToast.showCustomErrorToast(
-        message: "Select a file or batch to download",
-      );
-      return;
-    }
-
-    isLoading = true;
-    _safeNotify();
-
-    try {
-      final response = await _api.downloadBatchFile(
-        loanCategory: loanCategory,
-        payMode: payMode,
-        batchOrFileName: targetIdentifier,
-      );
-
-      if (_handleUnauthorized(response)) return;
-
-      final resultList = _extractResultList(response);
-      if (resultList != null && resultList.isNotEmpty) {
-        final first = resultList.first;
-        String fileContent = "";
-        String downloadName = targetIdentifier;
-
-        if (first is Map) {
-          final firstMap = Map<String, dynamic>.from(first);
-          fileContent =
-              (firstMap['FILE_DATA'] ??
-                      firstMap['CONTENT'] ??
-                      firstMap.values.first)
-                  .toString();
-          if (firstMap['FILE_NAME'] != null) {
-            downloadName = firstMap['FILE_NAME'].toString();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
           }
-        } else {
-          fileContent = first.toString();
-        }
 
-        _triggerBrowserDownload(fileContent, downloadName);
-        CustomToast.showCustomToast(
-          message: "Downloaded $downloadName successfully",
-        );
-        await fetchPaymentData();
-      } else {
-        CustomToast.showCustomErrorToast(
-          message: "No downloadable content found",
-        );
-      }
-    } catch (e) {
-      CustomToast.showCustomErrorToast(message: "Error downloading file");
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'PAYMENT RESPONSE UPDATE'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor.withValues(
+                                  alpha: 0.7,
+                                ),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildUploadContainer(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
-  Future<void> pickAndParseExcel() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['xlsx', 'xls'],
-        withData: true,
-      );
-
-      if (result == null || result.files.isEmpty) return;
-
-      final pickedFile = result.files.first;
-      final Uint8List? bytes = pickedFile.bytes;
-
-      if (bytes == null) {
-        CustomToast.showCustomErrorToast(
-          message: "Unable to read the selected Excel file",
-        );
-        return;
-      }
-
-      isLoading = true;
-      _safeNotify();
-
-      final excel = Excel.decodeBytes(bytes);
-      if (excel.tables.isEmpty) {
-        CustomToast.showCustomErrorToast(
-          message: "The uploaded Excel workbook has no sheets",
-        );
-        return;
-      }
-
-      final firstSheetName = excel.tables.keys.first;
-      final sheet = excel.tables[firstSheetName];
-
-      if (sheet == null || sheet.rows.length <= 1) {
-        CustomToast.showCustomErrorToast(
-          message: "No data rows found in the uploaded Excel file",
-        );
-        return;
-      }
-
-      final rawHeaders = sheet.rows.first;
-      final headers = <String>[];
-      for (int i = 0; i < rawHeaders.length; i++) {
-        final cellText = rawHeaders[i]?.value?.toString().trim() ?? '';
-        headers.add(cellText.isEmpty ? 'Column ${i + 1}' : cellText);
-      }
-
-      final dataRows = sheet.rows.skip(1).where((row) {
-        return row.any(
-          (cell) =>
-              cell?.value != null && cell!.value.toString().trim().isNotEmpty,
-        );
-      }).toList();
-
-      if (dataRows.isEmpty) {
-        CustomToast.showCustomErrorToast(
-          message: "No valid records found in the Excel file",
-        );
-        return;
-      }
-
-      if (dataRows.length > maxRowCount) {
-        alertMessage =
-            "Maximum allowed row count is $maxRowCount. Your file contains ${dataRows.length} rows.";
-        return;
-      }
-
-      final parsedList = >[];
-      for (final row in dataRows) {
-        final rowMap = <String, dynamic>{};
-        for (int colIndex = 0; colIndex < headers.length; colIndex++) {
-          final cellValue = colIndex < row.length
-              ? row[colIndex]?.value?.toString() ?? ''
-              : '';
-          rowMap[headers[colIndex]] = cellValue.trim();
-        }
-        parsedList.add(rowMap);
-      }
-
-      uploadedFileName = pickedFile.name;
-      tableHeaders = headers;
-      uploadedRows = parsedList;
-
-      CustomToast.showCustomToast(
-        message: "Loaded ${parsedList.length} rows from ${pickedFile.name}",
-      );
-    } catch (e) {
-      CustomToast.showCustomErrorToast(
-        message: "Invalid or corrupted Excel file",
-      );
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
+  Widget _buildUploadContainer(
+    BuildContext context,
+    PaymentFileDownloadController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    return Container(
+      width: isTablet ? size.width * 0.78 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'PAYMENT RESPONSE UPDATE',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CustomText(
+                    text:
+                        'Maximum Row Count - ${PaymentFileDownloadController.maxRowCount}',
+                    fontSize: 12,
+                    fontFamily: 'poppinsBold',
+                    color: Color(0xFFC20000),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: AppColor.dividerColor),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 10,
+                      children: [
+                        const CustomText(
+                          text: 'Response File :',
+                          fontSize: 13,
+                          fontFamily: 'poppinsSemiBold',
+                          color: Color(0xFF1D334A),
+                        ),
+                        CustomButton(
+                          text: 'UPLOAD',
+                          txtColor: Colors.white,
+                          btnColor: const Color(0xFF33475C),
+                          borderRadious: 6,
+                          width: 120,
+                          height: 34,
+                          onPressed: provider.pickAndParseExcel,
+                        ),
+                        if (provider.uploadedFileName != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFAEBD7),
+                              border: Border.all(color: AppColor.dividerColor),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.table_chart_outlined,
+                                  size: 16,
+                                  color: Color(0xFF1D334A),
+                                ),
+                                const SizedBox(width: 6),
+                                CustomText(
+                                  text: provider.uploadedFileName!,
+                                  fontSize: 12,
+                                  fontFamily: 'poppinsSemiBold',
+                                  color: Colors.black,
+                                ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: provider.clearUploadedFile,
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 16,
+                                    color: Color(0xFFC20000),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(color: AppColor.dividerColor, thickness: 1),
+                  const SizedBox(height: 12),
+                  if (provider.uploadedRows.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      height: 160,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: AppColor.dividerColor),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Center(
+                        child: CustomText(
+                          text:
+                              'Upload an Excel file (.xlsx / .xls) to view data',
+                          fontSize: 12,
+                          fontFamily: 'poppinsRegular',
+                          color: Colors.black54,
+                        ),
+                      ),
+                    )
+                  else
+                    _buildPaginatedExcelTable(provider),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CustomButton(
+                text: 'CONFIRM',
+                txtColor: Colors.white,
+                btnColor: AppColor.card5Title,
+                borderRadious: 8,
+                width: isTablet ? 140 : 120,
+                height: 36,
+                onPressed: provider.confirmAndPostData,
+              ),
+              const SizedBox(width: 15),
+              CustomButton(
+                text: 'EXIT',
+                txtColor: Colors.white,
+                btnColor: AppColor.errorTxt,
+                borderRadious: 8,
+                width: isTablet ? 140 : 120,
+                height: 36,
+                onPressed: () => context.pop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
   }
 
-  void clearUploadedFile() {
-    uploadedFileName = null;
-    tableHeaders.clear();
-    uploadedRows.clear();
-    _safeNotify();
+  Widget _buildPaginatedExcelTable(PaymentFileDownloadController provider) {
+    final double calculatedMinWidth = math.max(
+      700.0,
+      provider.tableHeaders.length * 150.0,
+    );
+
+    final dataSource = _UploadedExcelDataSource(
+      rows: provider.uploadedRows,
+      headers: provider.tableHeaders,
+    );
+
+    return Container(
+      width: double.infinity,
+      height: 460,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: PaginatedDataTable2(
+        key: ValueKey(provider.uploadedFileName),
+        columnSpacing: 16,
+        horizontalMargin: 12,
+        minWidth: calculatedMinWidth,
+        rowsPerPage: provider.uploadRowsPerPage,
+        availableRowsPerPage: const [10, 25, 50, 100],
+        onRowsPerPageChanged: provider.updateUploadRowsPerPage,
+        showCheckboxColumn: false,
+        headingRowColor: WidgetStateProperty.resolveWith(
+          (_) => const Color(0xFF33475C),
+        ),
+        headingTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontFamily: 'poppinsSemiBold',
+        ),
+        dataTextStyle: const TextStyle(
+          color: Colors.black,
+          fontSize: 11,
+          fontFamily: 'poppinsRegular',
+        ),
+        border: TableBorder.all(color: AppColor.dividerColor),
+        columns: provider.tableHeaders
+            .map(
+              (header) => DataColumn2(
+                size: ColumnSize.M,
+                label: Text(header),
+              ),
+            )
+            .toList(),
+        source: dataSource,
+      ),
+    );
   }
+}
 
-  Future<void> confirmAndPostData() async {
-    if (uploadedRows.isEmpty || uploadedFileName == null) {
-      CustomToast.showCustomErrorToast(
-        message: "Please upload an Excel file first",
-      );
-      return;
-    }
+class _UploadedExcelDataSource extends DataTableSource {
+  final List> rows;
+  final List<String> headers;
 
-    isLoading = true;
-    _safeNotify();
+  _UploadedExcelDataSource({
+    required this.rows,
+    required this.headers,
+  });
 
-    try {
-      final response = await _api.postPaymentResponse(
-        fileName: uploadedFileName!,
-        rows: uploadedRows,
-      );
+  @override
+  DataRow? getRow(int index) {
+    if (index >= rows.length) return null;
+    final row = rows[index];
 
-      if (_handleUnauthorized(response)) return;
-
-      if (response is Map &&
-          response['data'] != null &&
-          response['status'] == 200) {
-        final resultValue = _extractFirstValue(response);
-        if (resultValue != null && resultValue.contains('±')) {
-          alertMessage = resultValue.split('±')[1];
-        } else {
-          alertMessage =
-              "Successfully posted ${uploadedRows.length} payment response records.";
-        }
-        clearUploadedFile();
-      } else {
-        alertMessage = "Failed to post payment response data.";
-      }
-    } catch (e) {
-      CustomToast.showCustomErrorToast(
-        message: "Unexpected error while posting data",
-      );
-    } finally {
-      isLoading = false;
-      _safeNotify();
-    }
-  }
-
-  void _triggerBrowserDownload(String content, String fileName) {
-    if (!kIsWeb) return;
-    final bytes = utf8.encode(content);
-    final blob = html.Blob([bytes]);
-    final url = html.Url.createObjectUrlFromBlob(blob);
-    html.AnchorElement(href: url)
-      ..setAttribute(
-        "download",
-        fileName.contains('.') ? fileName : "$fileName.txt",
-      )
-      ..click();
-    html.Url.revokeObjectUrl(url);
-  }
-
-  bool _handleUnauthorized(dynamic res) {
-    if (res is Map && res['status'] == 401) {
-      isSessionExpired = true;
-      alertMessage = "Your session has expired";
-      return true;
-    }
-    return false;
-  }
-
-  List<dynamic>? _extractResultList(dynamic res) {
-    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
-      return res['data']['result'] as List<dynamic>;
-    }
-    return null;
-  }
-
-  List> _extractMapList(dynamic res) {
-    final result = _extractResultList(res);
-    if (result == null) return [];
-
-    return result
-        .whereType()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-  }
-
-  String? _extractFirstValue(dynamic res) {
-    final resultList = _extractResultList(res);
-    if (resultList != null && resultList.isNotEmpty) {
-      final firstMap = resultList.first;
-      if (firstMap is Map && firstMap.isNotEmpty) {
-        return firstMap.values.first.toString();
-      }
-    }
-    return null;
+    return DataRow2(
+      cells: headers
+          .map(
+            (header) => DataCell(
+              Text(row[header]?.toString() ?? ''),
+            ),
+          )
+          .toList(),
+    );
   }
 
   @override
-  void dispose() {
-    _isDisposed = true;
-    super.dispose();
-  }
+  bool get isRowCountApproximate => false;
+
+  @override
+  int get rowCount => rows.length;
+
+  @override
+  int get selectedRowCount => 0;
 }
