@@ -1,1 +1,572 @@
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/payment_file_upload_repo.dart';
+
+class PaymentFileUploadController extends ChangeNotifier {
+  static const int maxRowCount = 1000;
+
+  final PaymentFileUploadRepo _api = PaymentFileUploadRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool hasAccess = false;
+  bool _isDisposed = false;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  int rowsPerPage = 10;
+  String? uploadedFileName;
+  Uint8List? uploadedFileBytes;
+  List<String> tableHeaders = [];
+  List> uploadedRows = [];
+  String formattedExcelData = '';
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  void updateRowsPerPage(int? value) {
+    if (value == null || rowsPerPage == value) return;
+    rowsPerPage = value;
+    _safeNotify();
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString().trim()) == 0) {
+          hasAccess = false;
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      hasAccess = true;
+    } catch (e) {
+      hasAccess = false;
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> pickAndParseExcel() async {
+    if (isLoading || !hasAccess) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv'],
+        withData: true,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final pickedFile = result.files.first;
+      Uint8List? bytes = pickedFile.bytes;
+
+      if ((bytes == null || bytes.isEmpty) && pickedFile.readStream != null) {
+        final chunks = <int>[];
+        await for (final chunk in pickedFile.readStream!) {
+          chunks.addAll(chunk);
+        }
+        bytes = Uint8List.fromList(chunks);
+      }
+
+      if (bytes == null || bytes.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "Unable to read the selected file",
+        );
+        return;
+      }
+
+      final Uint8List cleanBytes = Uint8List.fromList(bytes);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      List<List<String>> rawGrid = [];
+      bool parsedAsWorkbook = false;
+
+      try {
+        final excel = Excel.decodeBytes(cleanBytes);
+        if (excel.tables.isNotEmpty) {
+          rawGrid = _extractGridFromWorkbook(excel);
+          parsedAsWorkbook = true;
+        }
+      } catch (_) {
+        parsedAsWorkbook = false;
+      }
+
+      if (!parsedAsWorkbook) {
+        if (_isLegacyBinaryXls(cleanBytes)) {
+          CustomToast.showCustomErrorToast(
+            message:
+                "Legacy .xls format is not supported. Please save as .xlsx and upload again.",
+          );
+          return;
+        }
+        rawGrid = _parseFallbackTabularBytes(cleanBytes);
+      }
+
+      if (rawGrid.length <= 1) {
+        CustomToast.showCustomErrorToast(
+          message: "No data rows found in the uploaded file",
+        );
+        return;
+      }
+
+      int headerRowIndex = rawGrid.indexWhere(
+        (row) => row.where((cell) => cell.isNotEmpty).length >= 2,
+      );
+      if (headerRowIndex == -1) {
+        headerRowIndex = rawGrid.indexWhere(
+          (row) => row.any((cell) => cell.isNotEmpty),
+        );
+      }
+
+      if (headerRowIndex == -1 || headerRowIndex >= rawGrid.length - 1) {
+        CustomToast.showCustomErrorToast(
+          message: "No data rows found below the header row",
+        );
+        return;
+      }
+
+      final rawHeaders = rawGrid[headerRowIndex];
+      final headers = _buildUniqueHeaders(rawHeaders);
+
+      final dataRows = rawGrid.skip(headerRowIndex + 1).where((row) {
+        return row.any((cell) => cell.isNotEmpty);
+      }).toList();
+
+      if (dataRows.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "No valid records found in the file",
+        );
+        return;
+      }
+
+      if (dataRows.length > maxRowCount) {
+        alertMessage =
+            "Maximum allowed row count is $maxRowCount. Your file contains ${dataRows.length} rows.";
+        return;
+      }
+
+      final parsedList = >[];
+      for (final row in dataRows) {
+        final rowMap = <String, dynamic>{};
+        for (int colIndex = 0; colIndex < headers.length; colIndex++) {
+          rowMap[headers[colIndex]] =
+              colIndex < row.length ? row[colIndex] : '';
+        }
+        parsedList.add(rowMap);
+      }
+
+      uploadedFileName = pickedFile.name;
+      uploadedFileBytes = cleanBytes;
+      tableHeaders = headers;
+      uploadedRows = parsedList;
+      formattedExcelData = _buildDelimitedExcelString(parsedList, headers);
+
+      CustomToast.showCustomToast(
+        message: "Loaded ${parsedList.length} rows from ${pickedFile.name}",
+      );
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Unable to parse the uploaded file",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  String _buildDelimitedExcelString(
+    List> rows,
+    List<String> headers,
+  ) {
+    return rows
+        .map(
+          (row) => headers
+              .map(
+                (header) => (row[header]?.toString() ?? '')
+                    .replaceAll('~', ' ')
+                    .replaceAll('*', ' '),
+              )
+              .join('~'),
+        )
+        .join('*');
+  }
+
+  List<List<String>> _extractGridFromWorkbook(Excel excel) {
+    Sheet? selectedSheet;
+
+    for (final table in excel.tables.values) {
+      final nonEmptyRows = table.rows
+          .where((row) => row.any((cell) => _cellToString(cell).isNotEmpty))
+          .length;
+      if (nonEmptyRows >= 2) {
+        selectedSheet = table;
+        break;
+      }
+    }
+
+    selectedSheet ??= excel.tables.values.firstWhere(
+      (table) => table.rows.isNotEmpty,
+      orElse: () => excel.tables.values.first,
+    );
+
+    return selectedSheet.rows
+        .map((row) => row.map((cell) => _cellToString(cell)).toList())
+        .toList();
+  }
+
+  List<String> _buildUniqueHeaders(List<String> rawHeaders) {
+    final headers = <String>[];
+    final seenCounts = <String, int>{};
+
+    for (int i = 0; i < rawHeaders.length; i++) {
+      final baseName = rawHeaders[i].trim().isEmpty
+          ? 'Column ${i + 1}'
+          : rawHeaders[i].trim();
+      final count = (seenCounts[baseName] ?? 0) + 1;
+      seenCounts[baseName] = count;
+      headers.add(count == 1 ? baseName : '$baseName ($count)');
+    }
+
+    return headers;
+  }
+
+  bool _isLegacyBinaryXls(Uint8List bytes) {
+    if (bytes.length < 8) return false;
+    return bytes[0] == 0xD0 &&
+        bytes[1] == 0xCF &&
+        bytes[2] == 0x11 &&
+        bytes[3] == 0xE0 &&
+        bytes[4] == 0xA1 &&
+        bytes[5] == 0xB1 &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0xE1;
+  }
+
+  List<List<String>> _parseFallbackTabularBytes(Uint8List bytes) {
+    String text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) {
+      text = text.substring(1);
+    }
+
+    final sample = text.length > 512 ? text.substring(0, 512) : text;
+    if (sample.contains('\u0000')) {
+      return [];
+    }
+
+    final lower = text.toLowerCase();
+    if (lower.contains('<tr') && lower.contains('<td')) {
+      return _parseHtmlTableGrid(text);
+    }
+
+    final lines = text
+        .split(RegExp(r'\r\n|\r|\n'))
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
+
+    if (lines.isEmpty) return [];
+
+    final delimiter = _detectDelimiter(lines.first);
+    return lines.map((line) => _splitDelimitedLine(line, delimiter)).toList();
+  }
+
+  List<List<String>> _parseHtmlTableGrid(String htmlText) {
+    final rows = <List<String>>[];
+    final rowMatches = RegExp(
+      r'<tr[^>]*>(.*?)</tr>',
+      caseSensitive: false,
+      dotAll: true,
+    ).allMatches(htmlText);
+
+    for (final rowMatch in rowMatches) {
+      final rowHtml = rowMatch.group(1) ?? '';
+      final cellMatches = RegExp(
+        r'<t[dh][^>]*>(.*?)</t[dh]>',
+        caseSensitive: false,
+        dotAll: true,
+      ).allMatches(rowHtml);
+
+      final cells = <String>[];
+      for (final cellMatch in cellMatches) {
+        final rawCell = cellMatch.group(1) ?? '';
+        final stripped = rawCell
+            .replaceAll(RegExp(r'<[^>]*>'), ' ')
+            .replaceAll('&nbsp;', ' ')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&quot;', '"')
+            .replaceAll('&#39;', "'")
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        cells.add(stripped);
+      }
+
+      if (cells.isNotEmpty) {
+        rows.add(cells);
+      }
+    }
+
+    return rows;
+  }
+
+  String _detectDelimiter(String sampleLine) {
+    const candidates = ['\t', ',', ';', '|'];
+    String best = ',';
+    int bestCount = 0;
+
+    for (final candidate in candidates) {
+      final count = candidate.allMatches(sampleLine).length;
+      if (count > bestCount) {
+        bestCount = count;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  List<String> _splitDelimitedLine(String line, String delimiter) {
+    final cells = <String>[];
+    final buffer = StringBuffer();
+    bool inQuotes = false;
+
+    for (int i = 0; i < line.length; i++) {
+      final char = line[i];
+      if (char == '"') {
+        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+          buffer.write('"');
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char == delimiter && !inQuotes) {
+        cells.add(buffer.toString().trim());
+        buffer.clear();
+      } else {
+        buffer.write(char);
+      }
+    }
+
+    cells.add(buffer.toString().trim());
+    return cells;
+  }
+
+  String _cellToString(Data? cell) {
+    try {
+      final val = cell?.value;
+      if (val == null) return '';
+      return switch (val) {
+        TextCellValue() => val.value.toString().trim(),
+        IntCellValue() => val.value.toString().trim(),
+        DoubleCellValue() => val.value == val.value.truncateToDouble()
+            ? val.value.toInt().toString()
+            : val.value.toString().trim(),
+        BoolCellValue() => val.value.toString().trim(),
+        DateCellValue() =>
+          '${val.day.toString().padLeft(2, '0')}/${val.month.toString().padLeft(2, '0')}/${val.year}',
+        DateTimeCellValue() =>
+          '${val.day.toString().padLeft(2, '0')}/${val.month.toString().padLeft(2, '0')}/${val.year} ${val.hour.toString().padLeft(2, '0')}:${val.minute.toString().padLeft(2, '0')}:${val.second.toString().padLeft(2, '0')}',
+        TimeCellValue() => val.asDuration().toString().trim(),
+        FormulaCellValue() => val.formula.trim(),
+      };
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void clearUploadedFile() {
+    uploadedFileName = null;
+    uploadedFileBytes = null;
+    tableHeaders.clear();
+    uploadedRows.clear();
+    formattedExcelData = '';
+    _safeNotify();
+  }
+
+  Future<void> confirmAndPostData() async {
+    if (isLoading || !hasAccess) return;
+
+    if (formattedExcelData.isEmpty ||
+        uploadedFileName == null ||
+        uploadedRows.isEmpty) {
+      CustomToast.showCustomErrorToast(
+        message: "Please upload an Excel file first",
+      );
+      return;
+    }
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.uploadPaymentResponseData(
+        fileName: uploadedFileName!,
+        excelDataString: formattedExcelData,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response is Map &&
+          response['data'] != null &&
+          response['status'] == 200) {
+        final resultValue = _extractFirstValue(response);
+        if (resultValue != null && resultValue.contains('±')) {
+          final parts = resultValue.split('±');
+          alertMessage = parts.length > 1 && parts[1].isNotEmpty
+              ? parts[1]
+              : resultValue;
+        } else {
+          alertMessage =
+              "Successfully uploaded ${uploadedRows.length} payment response records.";
+        }
+        clearUploadedFile();
+      } else {
+        alertMessage = "Failed to post payment response data.";
+      }
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Unexpected error while uploading Excel data",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  String? _extractFirstValue(dynamic res) {
+    final resultList = _extractResultList(res);
+    if (resultList != null && resultList.isNotEmpty) {
+      final firstItem = resultList.first;
+      if (firstItem is Map && firstItem.isNotEmpty) {
+        return firstItem.values.first.toString();
+      }
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
+
+
+
+
+
+
+import '../../../../../../../../core/helpers/cache_helper/app_cache_helper.dart';
+import '../../../../../../../../core/helpers/encryption/app_encryption_helper.dart';
+import '../../../../../../../../core/helpers/encryption/encryption_value.dart';
+import '../../../../../../../../core/helpers/network/api_endpoints.dart';
+import '../../../../../../../../core/helpers/network/network_api_services.dart';
+
+class PaymentFileUploadRepo {
+  final NetworkApiServices _apiService = NetworkApiServices();
+  final AppCacheHelper _appCacheHelper = AppCacheHelper();
+  final AppEncryptionHelper _appDecryptHelper = AppEncryptionHelper();
+
+  Future<String> _getToken() async {
+    final token = await _appCacheHelper.getData("token");
+    return token?.toString() ?? '';
+  }
+
+  Future<String> _getDecryptedEmpId() async {
+    final encrptEmpId = await _appCacheHelper.getData("empCode");
+    if (encrptEmpId == null || encrptEmpId.toString().isEmpty) {
+      return '';
+    }
+    return _appDecryptHelper.decryptData(
+      data: encrptEmpId.toString(),
+      baseKey: EncryptionValue.keyAsString,
+      ivKey: EncryptionValue.ivAsString,
+    );
+  }
+
+  Future<dynamic> checkAccess() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "MANPAYUPLOAD_ACCESS";
+    final String pPageval = empId;
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+
+  Future<dynamic> uploadPaymentResponseData({
+    required String fileName,
+    required String excelDataString,
+  }) async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+
+    final Map<String, dynamic> body = {
+      "p_flag": "PAYMENT_RESPONSE_UPLOAD",
+      "p_pageval": "$fileName¥$empId",
+      "p_paraval": excelDataString,
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+}
+
+        
