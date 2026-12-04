@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
@@ -42,12 +41,26 @@ class PaymentFileUploadPage extends StatefulWidget {
 }
 
 class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
+  late final PaymentFileUploadController _controller;
+
   List<String> headers = [];
   List<Map<String, dynamic>> rowsData = [];
   String? uploadedFileName;
 
+  @override
+  void initState() {
+    super.initState();
+    _controller = PaymentFileUploadController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   Future<void> pickAndParseExcel() async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['xlsx', 'xls'],
       withData: true,
@@ -56,7 +69,7 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
     if (result == null || result.files.single.bytes == null) return;
 
     final pickedFile = result.files.single;
-    Uint8List bytes = pickedFile.bytes!;
+    final Uint8List bytes = pickedFile.bytes!;
 
     // 1. Parse workbook via SheetJS
     final readOpts = {'type': 'array'}.jsify() as JSObject;
@@ -74,23 +87,23 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
 
     if (matrix.isEmpty) return;
 
-    // 4. Store non-empty first row cells into headers (List<String>)
-    List<String> rawHeaders = (matrix.first as List<dynamic>)
+    // 4. Store non-empty first row cells into headers
+    final List<String> rawHeaders = (matrix.first as List<dynamic>)
         .map((cell) => cell?.toString().trim() ?? '')
         .toList();
 
-    List<String> validHeaders = rawHeaders.where((h) => h.isNotEmpty).toList();
+    final List<String> validHeaders =
+        rawHeaders.where((h) => h.isNotEmpty).toList();
 
-    // 5. Store remaining rows into key-value maps (List<Map<String, dynamic>>)
-    List<Map<String, dynamic>> tempRows = [];
+    // 5. Store remaining rows into key-value maps
+    final List<Map<String, dynamic>> tempRows = [];
     for (int i = 1; i < matrix.length; i++) {
-      List<dynamic> row = matrix[i] as List<dynamic>;
-      Map<String, dynamic> rowMap = {};
+      final List<dynamic> row = matrix[i] as List<dynamic>;
+      final Map<String, dynamic> rowMap = {};
 
       for (int j = 0; j < rawHeaders.length; j++) {
-        String key = rawHeaders[j];
+        final String key = rawHeaders[j];
         if (key.isEmpty) continue;
-
         rowMap[key] = j < row.length ? row[j] : null;
       }
 
@@ -106,8 +119,8 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
     });
   }
 
-  void _clearLocalExcelData(PaymentFileUploadController provider) {
-    provider.clearUploadedFile();
+  void _clearLocalExcelData() {
+    _controller.clearUploadedFile();
     setState(() {
       uploadedFileName = null;
       headers.clear();
@@ -120,8 +133,8 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
     final size = MediaQuery.of(context).size;
     final isTablet = size.width >= 900;
 
-    return ChangeNotifierProvider(
-      create: (_) => PaymentFileUploadController(),
+    return ChangeNotifierProvider<PaymentFileUploadController>.value(
+      value: _controller,
       child: Consumer<PaymentFileUploadController>(
         builder: (context, provider, _) {
           if (provider.alertMessage != null) {
@@ -165,9 +178,7 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
                           Expanded(
                             child: Container(
                               decoration: BoxDecoration(
-                                color: AppColor.primaryColor.withValues(
-                                  alpha: 0.7,
-                                ),
+                                color: AppColor.primaryColor.withValues(alpha: 0.7),
                                 border: Border.all(
                                   width: 1,
                                   color: AppColor.dividerColor,
@@ -318,11 +329,9 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
                           borderRadious: 6,
                           width: 120,
                           height: 34,
-                          onPressed: () {
-                            pickAndParseExcel();
-                          },
+                          onPressed: pickAndParseExcel,
                         ),
-                        if (provider.uploadedFileName != null)
+                        if (uploadedFileName != null)
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -343,14 +352,14 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
                                 ),
                                 const SizedBox(width: 6),
                                 CustomText(
-                                  text: provider.uploadedFileName!,
+                                  text: uploadedFileName!,
                                   fontSize: 12,
                                   fontFamily: 'poppinsSemiBold',
                                   color: Colors.black,
                                 ),
                                 const SizedBox(width: 8),
                                 InkWell(
-                                  onTap: provider.clearUploadedFile,
+                                  onTap: _clearLocalExcelData,
                                   child: const Icon(
                                     Icons.close,
                                     size: 16,
@@ -385,7 +394,7 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
                       ),
                     )
                   else
-                    _buildPaginatedExcelTable(provider, headers, rowsData),
+                    _buildPaginatedExcelTable(provider),
                 ],
               ),
             ),
@@ -420,67 +429,72 @@ class _PaymentFileUploadPageState extends State<PaymentFileUploadPage> {
       ),
     );
   }
-}
 
-Widget _buildPaginatedExcelTable(
-  PaymentFileUploadController provider,
-  List<String> headers,
-  List<Map<String, dynamic>> rowsData,
-) {
-  final double calculatedMinWidth = math.max(
-    700.0,
-    80.0 + (headers.length * 150.0),
-  );
+  Widget _buildPaginatedExcelTable(PaymentFileUploadController provider) {
+    final double calculatedMinWidth = math.max(
+      700.0,
+      80.0 + (headers.length * 150.0),
+    );
 
-  final dataSource = _UploadedExcelDataSource(rows: rowsData, headers: headers);
+    final dataSource = _UploadedExcelDataSource(
+      rows: rowsData,
+      headers: headers,
+    );
 
-  return Container(
-    width: double.infinity,
-    height: 460,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: AppColor.dividerColor),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: PaginatedDataTable2(
-      key: ValueKey(provider.uploadedFileName),
-      columnSpacing: 16,
-      horizontalMargin: 12,
-      minWidth: calculatedMinWidth,
-      rowsPerPage: provider.rowsPerPage,
-      availableRowsPerPage: const [10, 25, 50, 100],
-      onRowsPerPageChanged: provider.updateRowsPerPage,
-      showCheckboxColumn: false,
-      headingRowColor: WidgetStateProperty.resolveWith(
-        (_) => const Color(0xFF33475C),
-      ),
-      headingTextStyle: const TextStyle(
+    return Container(
+      width: double.infinity,
+      height: 460,
+      decoration: BoxDecoration(
         color: Colors.white,
-        fontSize: 12,
-        fontFamily: 'poppinsSemiBold',
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
       ),
-      dataTextStyle: const TextStyle(
-        color: Colors.black,
-        fontSize: 11,
-        fontFamily: 'poppinsRegular',
-      ),
-      border: TableBorder.all(color: AppColor.dividerColor),
-      columns: [
-        const DataColumn2(label: Text('Row #'), fixedWidth: 75),
-        ...headers.map(
-          (header) => DataColumn2(size: ColumnSize.M, label: Text(header)),
+      child: PaginatedDataTable2(
+        key: ValueKey(uploadedFileName),
+        columnSpacing: 16,
+        horizontalMargin: 12,
+        minWidth: calculatedMinWidth,
+        rowsPerPage: provider.rowsPerPage,
+        availableRowsPerPage: const [10, 25, 50, 100],
+        onRowsPerPageChanged: provider.updateRowsPerPage,
+        showCheckboxColumn: false,
+        headingRowColor: WidgetStateProperty.resolveWith(
+          (_) => const Color(0xFF33475C),
         ),
-      ],
-      source: dataSource,
-    ),
-  );
+        headingTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontFamily: 'poppinsSemiBold',
+        ),
+        dataTextStyle: const TextStyle(
+          color: Colors.black,
+          fontSize: 11,
+          fontFamily: 'poppinsRegular',
+        ),
+        border: TableBorder.all(color: AppColor.dividerColor),
+        columns: [
+          const DataColumn2(label: Text('Row #'), fixedWidth: 75),
+          ...headers.map(
+            (header) => DataColumn2(
+              size: ColumnSize.M,
+              label: Text(header),
+            ),
+          ),
+        ],
+        source: dataSource,
+      ),
+    );
+  }
 }
 
 class _UploadedExcelDataSource extends DataTableSource {
   final List<Map<String, dynamic>> rows;
   final List<String> headers;
 
-  _UploadedExcelDataSource({required this.rows, required this.headers});
+  _UploadedExcelDataSource({
+    required this.rows,
+    required this.headers,
+  });
 
   @override
   DataRow? getRow(int index) {
