@@ -1,1 +1,65 @@
 
+    ELSIF p_flag = 'MANPAYUPLOAD_FILE_UPLOAD' THEN
+        v_rows := splitstr(p_pageval, '*');
+        FOR j IN 1 .. v_rows.COUNT LOOP
+            v_cols := splitstr(v_rows(j), '~');
+            INSERT INTO PAYMENT_RESPONSE_EXCEL (
+                sr_no,
+                corporate_name,
+                pay_date,
+                corporate_id,
+                bank_batch_no,
+                corporate_code,
+                pay_mode,
+                debit_accountno,
+                corporate_acc_desc,
+                bene_name,
+                bene_acc_no,
+                amount,
+                bene_ifsc,
+                bene_bank,
+                utr_no,
+                resp_status,
+                initiated_date,
+                settlement_date,
+                rejected_status,
+                reversal_status,
+                status_id,
+                uploaded_on,
+                uploaded_by,
+                processed_on
+            ) VALUES (
+                v_cols(1),
+                v_cols(2),
+                v_cols(3),
+                v_cols(4),
+                v_cols(5),
+                v_cols(6),
+                v_cols(7),
+                v_cols(8),
+                v_cols(9),
+                v_cols(10),
+                v_cols(11),
+                TO_NUMBER(REPLACE(NVL(v_cols(12), '0'), ',', '')),
+                v_cols(13),
+                v_cols(14),
+                v_cols(15),
+                v_cols(16),
+                v_cols(17),
+                v_cols(18),
+                v_cols(19),
+                v_cols(20),
+                TO_NUMBER(NVL(v_cols(21), '1')),
+                CASE WHEN v_cols(22) IS NOT NULL THEN TO_DATE(v_cols(22), 'DD-MM-YYYY') ELSE SYSDATE END,
+                v_cols(23),
+                CASE WHEN v_cols(24) IS NOT NULL THEN TO_DATE(v_cols(24), 'DD-MM-YYYY') ELSE NULL END
+            );
+        END LOOP;
+
+        COMMIT;
+
+        OPEN p_as_outresult FOR
+            SELECT 'Success' AS RES, 1 AS STATUS FROM dual;
+
+
+1~MANAPPURAM FINANCE~05-12-2026~CORP001~BATCH1001~MAFIL01~NEFT~123456789012~OPERATING ACC~RAHUL KUMAR~987654321012~15000.50~HDFC0001234~HDFC BANK~UTR202612050001~SUCCESS~05-12-2026~05-12-2026~NONE~NONE~1~05-12-2026~10001~05-12-2026*2~MANAPPURAM FINANCE~05-12-2026~CORP002~BATCH1001~MAFIL01~IMPS~123456789012~OPERATING ACC~ANITA NAIR~456789123045~2500.00~SBIN0004321~STATE BANK OF INDIA~UTR202612050002~PENDING~05-12-2026~~NONE~NONE~1~05-12-2026~10001~
