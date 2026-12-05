@@ -1,1 +1,1166 @@
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/payment_file_upload_repo.dart';
+
+class PaymentFileUploadController extends ChangeNotifier {
+  static const int maxRowCount = 1000;
+
+  final PaymentFileUploadRepo _api = PaymentFileUploadRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool hasAccess = false;
+  bool _isDisposed = false;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  int rowsPerPage = 10;
+  String? uploadedFileName;
+  Uint8List? uploadedFileBytes;
+  List<String> tableHeaders = [];
+  List> uploadedRows = [];
+  String formattedExcelData = '';
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  void updateRowsPerPage(int? value) {
+    if (value == null || rowsPerPage == value) return;
+    rowsPerPage = value;
+    _safeNotify();
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString().trim()) == 0) {
+          hasAccess = false;
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      hasAccess = true;
+    } catch (e) {
+      hasAccess = false;
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> pickAndParseExcel() async {
+    if (isLoading || !hasAccess) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv'],
+        withData: true,
+      );
+
+      if (result == null || result.files.isEmpty) return;
+
+      final pickedFile = result.files.first;
+      Uint8List? bytes = pickedFile.bytes;
+
+      if ((bytes == null || bytes.isEmpty) && pickedFile.readStream != null) {
+        final chunks = <int>[];
+        await for (final chunk in pickedFile.readStream!) {
+          chunks.addAll(chunk);
+        }
+        bytes = Uint8List.fromList(chunks);
+      }
+
+      if (bytes == null || bytes.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "Unable to read the selected file",
+        );
+        return;
+      }
+
+      final Uint8List cleanBytes = Uint8List.fromList(bytes);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      List<List<String>> rawGrid = [];
+      bool parsed = false;
+
+      if (_isLegacyBinaryXls(cleanBytes)) {
+        rawGrid = _extractGridFromBinaryXls(cleanBytes);
+        parsed = rawGrid.isNotEmpty;
+      } else {
+        try {
+          final excel = Excel.decodeBytes(cleanBytes);
+          if (excel.tables.isNotEmpty) {
+            rawGrid = _extractGridFromWorkbook(excel);
+            parsed = true;
+          }
+        } catch (_) {
+          parsed = false;
+        }
+      }
+
+      if (!parsed) {
+        rawGrid = _parseFallbackTabularBytes(cleanBytes);
+      }
+
+      const int skipRowCount = 13;
+      if (rawGrid.length <= skipRowCount + 1) {
+        CustomToast.showCustomErrorToast(
+          message: "No data rows found after skipping the first 13 rows",
+        );
+        return;
+      }
+
+      final effectiveRows = rawGrid.skip(skipRowCount).toList();
+      final rawHeaders = effectiveRows.first;
+      final headers = _buildUniqueHeaders(rawHeaders);
+
+      if (headers.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "Header row (Row 14) is empty in the uploaded file",
+        );
+        return;
+      }
+
+      final dataRows = effectiveRows.skip(1).where((row) {
+        return row.any((cell) => cell.isNotEmpty);
+      }).toList();
+
+      if (dataRows.isEmpty) {
+        CustomToast.showCustomErrorToast(
+          message: "No valid records found in the file",
+        );
+        return;
+      }
+
+      if (dataRows.length > maxRowCount) {
+        alertMessage =
+            "Maximum allowed row count is $maxRowCount. Your file contains ${dataRows.length} rows.";
+        return;
+      }
+
+      final parsedList = >[];
+      for (final row in dataRows) {
+        final rowMap = <String, dynamic>{};
+        for (int colIndex = 0; colIndex < headers.length; colIndex++) {
+          rowMap[headers[colIndex]] =
+              colIndex < row.length ? row[colIndex] : '';
+        }
+        parsedList.add(rowMap);
+      }
+
+      uploadedFileName = pickedFile.name;
+      uploadedFileBytes = cleanBytes;
+      tableHeaders = headers;
+      uploadedRows = parsedList;
+      formattedExcelData = _buildDelimitedExcelString(parsedList, headers);
+
+      CustomToast.showCustomToast(
+        message: "Loaded ${parsedList.length} rows from ${pickedFile.name}",
+      );
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Unable to parse the uploaded file",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  String _buildDelimitedExcelString(
+    List> rows,
+    List<String> headers,
+  ) {
+    return rows
+        .map(
+          (row) => headers
+              .map(
+                (header) => (row[header]?.toString() ?? '')
+                    .replaceAll('~', ' ')
+                    .replaceAll('*', ' '),
+              )
+              .join('~'),
+        )
+        .join('*');
+  }
+
+  List<List<String>> _extractGridFromWorkbook(Excel excel) {
+    Sheet? selectedSheet;
+
+    for (final table in excel.tables.values) {
+      final nonEmptyRows = table.rows
+          .where((row) => row.any((cell) => _cellToString(cell).isNotEmpty))
+          .length;
+      if (nonEmptyRows >= 2) {
+        selectedSheet = table;
+        break;
+      }
+    }
+
+    selectedSheet ??= excel.tables.values.firstWhere(
+      (table) => table.rows.isNotEmpty,
+      orElse: () => excel.tables.values.first,
+    );
+
+    return selectedSheet.rows
+        .map((row) => row.map((cell) => _cellToString(cell)).toList())
+        .toList();
+  }
+
+  List<List<String>> _extractGridFromBinaryXls(Uint8List bytes) {
+    try {
+      final workbookBytes = _readOle2WorkbookStream(bytes);
+      if (workbookBytes == null || workbookBytes.isEmpty) return [];
+      return _parseBiff8Workbook(workbookBytes);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Uint8List? _readOle2WorkbookStream(Uint8List bytes) {
+    if (bytes.length < 512) return null;
+    final header = ByteData.sublistView(bytes, 0, 512);
+
+    final int sectorShift = header.getUint16(0x1E, Endian.little);
+    final int miniSectorShift = header.getUint16(0x20, Endian.little);
+    final int sectorSize = 1 << sectorShift;
+    final int miniSectorSize = 1 << miniSectorShift;
+
+    final int numFatSectors = header.getUint32(0x2C, Endian.little);
+    final int firstDirSector = header.getUint32(0x30, Endian.little);
+    final int miniStreamCutoff = header.getUint32(0x38, Endian.little);
+    final int firstMiniFatSector = header.getUint32(0x3C, Endian.little);
+    final int numMiniFatSectors = header.getUint32(0x40, Endian.little);
+    int difatSector = header.getUint32(0x44, Endian.little);
+    final int numDifatSectors = header.getUint32(0x48, Endian.little);
+
+    final fatSectorIds = <int>[];
+    for (int i = 0; i < 109 && fatSectorIds.length < numFatSectors; i++) {
+      final sid = header.getUint32(0x4C + (i * 4), Endian.little);
+      if (sid < 0xFFFFFFFA) {
+        fatSectorIds.add(sid);
+      }
+    }
+
+    int difatCount = 0;
+    while (difatSector < 0xFFFFFFFA &&
+        difatCount < numDifatSectors &&
+        fatSectorIds.length < numFatSectors) {
+      final int offset = (difatSector + 1) * sectorSize;
+      if (offset + sectorSize > bytes.length) break;
+      final difatData = ByteData.sublistView(bytes, offset, offset + sectorSize);
+      final int entriesPerSector = (sectorSize ~/ 4) - 1;
+      for (int i = 0;
+          i < entriesPerSector && fatSectorIds.length < numFatSectors;
+          i++) {
+        final sid = difatData.getUint32(i * 4, Endian.little);
+        if (sid < 0xFFFFFFFA) {
+          fatSectorIds.add(sid);
+        }
+      }
+      difatSector = difatData.getUint32(entriesPerSector * 4, Endian.little);
+      difatCount++;
+    }
+
+    final fat = <int>[];
+    for (final fatSid in fatSectorIds) {
+      final int offset = (fatSid + 1) * sectorSize;
+      if (offset + sectorSize > bytes.length) break;
+      final fatData = ByteData.sublistView(bytes, offset, offset + sectorSize);
+      for (int i = 0; i < sectorSize ~/ 4; i++) {
+        fat.add(fatData.getUint32(i * 4, Endian.little));
+      }
+    }
+
+    final dirBytes = _readOle2Chain(bytes, fat, firstDirSector, sectorSize);
+    if (dirBytes.isEmpty) return null;
+
+    final dirData = ByteData.sublistView(dirBytes);
+    int rootStartSector = 0xFFFFFFFE;
+    int workbookStartSector = 0xFFFFFFFE;
+    int workbookSize = 0;
+
+    for (int entryOffset = 0;
+        entryOffset + 128 <= dirBytes.length;
+        entryOffset += 128) {
+      final int nameLen = dirData.getUint16(entryOffset + 64, Endian.little);
+      final int entryType = dirData.getUint8(entryOffset + 66);
+      if (nameLen < 2 || nameLen > 64) continue;
+
+      final codeUnits = <int>[];
+      for (int i = 0; i < nameLen - 2; i += 2) {
+        codeUnits.add(dirData.getUint16(entryOffset + i, Endian.little));
+      }
+      final String entryName = String.fromCharCodes(codeUnits).toLowerCase();
+      final int startSid = dirData.getUint32(entryOffset + 116, Endian.little);
+      final int lowSize = dirData.getUint32(entryOffset + 120, Endian.little);
+      final int highSize = dirData.getUint32(entryOffset + 124, Endian.little);
+      final int size =
+          highSize == 0 ? lowSize : (highSize * 4294967296 + lowSize);
+
+      if (entryType == 5) {
+        rootStartSector = startSid;
+      } else if (entryType == 2 &&
+          (entryName == 'workbook' || entryName == 'book')) {
+        workbookStartSector = startSid;
+        workbookSize = size;
+      }
+    }
+
+    if (workbookStartSector >= 0xFFFFFFFA || workbookSize <= 0) return null;
+
+    if (workbookSize < miniStreamCutoff &&
+        rootStartSector < 0xFFFFFFFA &&
+        numMiniFatSectors > 0) {
+      final miniStream =
+          _readOle2Chain(bytes, fat, rootStartSector, sectorSize);
+      final miniFatBytes =
+          _readOle2Chain(bytes, fat, firstMiniFatSector, sectorSize);
+      final miniFatData = ByteData.sublistView(miniFatBytes);
+      final miniFat = <int>[];
+      for (int i = 0; i + 4 <= miniFatBytes.length; i += 4) {
+        miniFat.add(miniFatData.getUint32(i, Endian.little));
+      }
+
+      final builder = BytesBuilder(copy: false);
+      final visited = <int>{};
+      int sid = workbookStartSector;
+      while (sid < 0xFFFFFFFA &&
+          sid < miniFat.length &&
+          !visited.contains(sid)) {
+        visited.add(sid);
+        final int offset = sid * miniSectorSize;
+        if (offset + miniSectorSize <= miniStream.length) {
+          builder.add(miniStream.sublist(offset, offset + miniSectorSize));
+        }
+        sid = miniFat[sid];
+      }
+      final fullMini = builder.takeBytes();
+      return fullMini.length >= workbookSize
+          ? Uint8List.sublistView(fullMini, 0, workbookSize)
+          : fullMini;
+    }
+
+    final fullStream =
+        _readOle2Chain(bytes, fat, workbookStartSector, sectorSize);
+    return fullStream.length >= workbookSize
+        ? Uint8List.sublistView(fullStream, 0, workbookSize)
+        : fullStream;
+  }
+
+  Uint8List _readOle2Chain(
+    Uint8List bytes,
+    List<int> fat,
+    int startSid,
+    int sectorSize,
+  ) {
+    final builder = BytesBuilder(copy: false);
+    final visited = <int>{};
+    int sid = startSid;
+
+    while (sid < 0xFFFFFFFA && sid < fat.length && !visited.contains(sid)) {
+      visited.add(sid);
+      final int offset = (sid + 1) * sectorSize;
+      if (offset + sectorSize > bytes.length) break;
+      builder.add(Uint8List.sublistView(bytes, offset, offset + sectorSize));
+      sid = fat[sid];
+    }
+
+    return builder.takeBytes();
+  }
+
+  List<List<String>> _parseBiff8Workbook(Uint8List stream) {
+    final data = ByteData.sublistView(stream);
+    final sst = <String>[];
+    final xfFormatIndices = <int>[];
+    final customFormats = <int, String>{};
+    final sheetOffsets = <int>[];
+
+    int pos = 0;
+    int bofDepth = 0;
+    bool inGlobals = false;
+
+    while (pos + 4 <= stream.length) {
+      final int recId = data.getUint16(pos, Endian.little);
+      final int recLen = data.getUint16(pos + 2, Endian.little);
+      final int payloadStart = pos + 4;
+      final int payloadEnd = payloadStart + recLen;
+      if (payloadEnd > stream.length) break;
+
+      if (recId == 0x0809) {
+        if (bofDepth == 0 && recLen >= 4) {
+          final int substreamType =
+              data.getUint16(payloadStart + 2, Endian.little);
+          inGlobals = substreamType == 0x0005;
+        }
+        bofDepth++;
+        pos = payloadEnd;
+        continue;
+      }
+
+      if (recId == 0x000A) {
+        if (bofDepth > 0) bofDepth--;
+        if (bofDepth == 0) inGlobals = false;
+        pos = payloadEnd;
+        continue;
+      }
+
+      if (inGlobals) {
+        if (recId == 0x00FC) {
+          final segments = <Uint8List>[
+            Uint8List.sublistView(stream, payloadStart, payloadEnd),
+          ];
+          int nextPos = payloadEnd;
+          while (nextPos + 4 <= stream.length) {
+            final int nextId = data.getUint16(nextPos, Endian.little);
+            final int nextLen = data.getUint16(nextPos + 2, Endian.little);
+            if (nextId != 0x003C || nextPos + 4 + nextLen > stream.length) {
+              break;
+            }
+            segments.add(
+              Uint8List.sublistView(stream, nextPos + 4, nextPos + 4 + nextLen),
+            );
+            nextPos += 4 + nextLen;
+          }
+          sst.addAll(_readBiff8Sst(segments));
+          pos = nextPos;
+          continue;
+        } else if (recId == 0x041E && recLen >= 5) {
+          final int fmtIdx = data.getUint16(payloadStart, Endian.little);
+          final String fmtStr = _readBiff8String(
+            Uint8List.sublistView(stream, payloadStart + 2, payloadEnd),
+            0,
+            isShortString: false,
+          ).value;
+          customFormats[fmtIdx] = fmtStr;
+        } else if (recId == 0x00E0 && recLen >= 4) {
+          final int fmtIdx = data.getUint16(payloadStart + 2, Endian.little);
+          xfFormatIndices.add(fmtIdx);
+        } else if (recId == 0x0085 && recLen >= 8) {
+          final int sheetOffset = data.getUint32(payloadStart, Endian.little);
+          final int sheetType = data.getUint8(payloadStart + 5);
+          if (sheetType == 0x00 && sheetOffset < stream.length) {
+            sheetOffsets.add(sheetOffset);
+          }
+        }
+      }
+
+      pos = payloadEnd;
+    }
+
+    List<List<String>> fallbackGrid = [];
+    for (final sheetOffset in sheetOffsets) {
+      final grid = _parseBiff8Worksheet(
+        stream,
+        sheetOffset,
+        sst,
+        xfFormatIndices,
+        customFormats,
+      );
+      final nonEmptyRows =
+          grid.where((row) => row.any((cell) => cell.isNotEmpty)).length;
+      if (nonEmptyRows >= 2) {
+        return grid;
+      }
+      if (fallbackGrid.isEmpty && nonEmptyRows > 0) {
+        fallbackGrid = grid;
+      }
+    }
+
+    return fallbackGrid;
+  }
+
+  List<List<String>> _parseBiff8Worksheet(
+    Uint8List stream,
+    int startOffset,
+    List<String> sst,
+    List<int> xfFormatIndices,
+    Map<int, String> customFormats,
+  ) {
+    final data = ByteData.sublistView(stream);
+    final cellGrid = <int, Map<int, String>>{};
+    int maxRow = -1;
+    int maxCol = -1;
+
+    void setCell(int row, int col, String value) {
+      if (value.isEmpty) return;
+      cellGrid.putIfAbsent(row, () => <int, String>{})[col] = value;
+      if (row > maxRow) maxRow = row;
+      if (col > maxCol) maxCol = col;
+    }
+
+    int pos = startOffset;
+    int bofDepth = 0;
+    int? pendingFormulaRow;
+    int? pendingFormulaCol;
+
+    while (pos + 4 <= stream.length) {
+      final int recId = data.getUint16(pos, Endian.little);
+      final int recLen = data.getUint16(pos + 2, Endian.little);
+      final int payloadStart = pos + 4;
+      final int payloadEnd = payloadStart + recLen;
+      if (payloadEnd > stream.length) break;
+
+      if (recId == 0x0809) {
+        bofDepth++;
+        pos = payloadEnd;
+        continue;
+      }
+
+      if (recId == 0x000A) {
+        if (bofDepth > 0) bofDepth--;
+        if (bofDepth == 0) break;
+        pos = payloadEnd;
+        continue;
+      }
+
+      if (bofDepth == 1) {
+        if (recId == 0x00FD && recLen >= 10) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final int sstIdx = data.getUint32(payloadStart + 6, Endian.little);
+          if (sstIdx < sst.length) {
+            setCell(row, col, sst[sstIdx].trim());
+          }
+        } else if (recId == 0x0204 && recLen >= 9) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final String text = _readBiff8String(
+            Uint8List.sublistView(stream, payloadStart + 6, payloadEnd),
+            0,
+            isShortString: false,
+          ).value;
+          setCell(row, col, text.trim());
+        } else if (recId == 0x0203 && recLen >= 14) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final int xfIdx = data.getUint16(payloadStart + 4, Endian.little);
+          final double val = data.getFloat64(payloadStart + 6, Endian.little);
+          setCell(
+            row,
+            col,
+            _formatBiff8Number(val, xfIdx, xfFormatIndices, customFormats),
+          );
+        } else if (recId == 0x027E && recLen >= 10) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final int xfIdx = data.getUint16(payloadStart + 4, Endian.little);
+          final int rk = data.getUint32(payloadStart + 6, Endian.little);
+          final double val = _decodeRkValue(rk);
+          setCell(
+            row,
+            col,
+            _formatBiff8Number(val, xfIdx, xfFormatIndices, customFormats),
+          );
+        } else if (recId == 0x00BD && recLen >= 12) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int colFirst = data.getUint16(payloadStart + 2, Endian.little);
+          int entryPos = payloadStart + 4;
+          int col = colFirst;
+          while (entryPos + 6 <= payloadEnd - 2) {
+            final int xfIdx = data.getUint16(entryPos, Endian.little);
+            final int rk = data.getUint32(entryPos + 2, Endian.little);
+            final double val = _decodeRkValue(rk);
+            setCell(
+              row,
+              col,
+              _formatBiff8Number(val, xfIdx, xfFormatIndices, customFormats),
+            );
+            entryPos += 6;
+            col++;
+          }
+        } else if (recId == 0x0006 && recLen >= 20) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final int xfIdx = data.getUint16(payloadStart + 4, Endian.little);
+          final int marker = data.getUint16(payloadStart + 12, Endian.little);
+
+          if (marker == 0xFFFF) {
+            final int resultType = data.getUint8(payloadStart + 6);
+            final int resultVal = data.getUint8(payloadStart + 8);
+            if (resultType == 0) {
+              pendingFormulaRow = row;
+              pendingFormulaCol = col;
+            } else if (resultType == 1) {
+              setCell(row, col, resultVal == 1 ? 'true' : 'false');
+            }
+          } else {
+            final double val =
+                data.getFloat64(payloadStart + 6, Endian.little);
+            setCell(
+              row,
+              col,
+              _formatBiff8Number(val, xfIdx, xfFormatIndices, customFormats),
+            );
+          }
+        } else if (recId == 0x0207 &&
+            recLen >= 3 &&
+            pendingFormulaRow != null &&
+            pendingFormulaCol != null) {
+          final String text = _readBiff8String(
+            Uint8List.sublistView(stream, payloadStart, payloadEnd),
+            0,
+            isShortString: false,
+          ).value;
+          setCell(pendingFormulaRow, pendingFormulaCol, text.trim());
+          pendingFormulaRow = null;
+          pendingFormulaCol = null;
+        } else if (recId == 0x0205 && recLen >= 8) {
+          final int row = data.getUint16(payloadStart, Endian.little);
+          final int col = data.getUint16(payloadStart + 2, Endian.little);
+          final int val = data.getUint8(payloadStart + 6);
+          final int isErr = data.getUint8(payloadStart + 7);
+          if (isErr == 0) {
+            setCell(row, col, val == 1 ? 'true' : 'false');
+          }
+        }
+      }
+
+      pos = payloadEnd;
+    }
+
+    if (maxRow < 0 || maxCol < 0) return [];
+
+    final grid = <List<String>>[];
+    for (int r = 0; r <= maxRow; r++) {
+      final rowMap = cellGrid[r];
+      final rowList = List<String>.generate(
+        maxCol + 1,
+        (c) => rowMap?[c] ?? '',
+      );
+      grid.add(rowList);
+    }
+    return grid;
+  }
+
+  List<String> _readBiff8Sst(List<Uint8List> segments) {
+    if (segments.isEmpty || segments.first.length < 8) return [];
+    final firstData = ByteData.sublistView(segments.first);
+    final int uniqueCount = firstData.getUint32(4, Endian.little);
+
+    int segIdx = 0;
+    int segPos = 8;
+
+    int? readByte() {
+      while (segIdx < segments.length && segPos >= segments[segIdx].length) {
+        segIdx++;
+        segPos = 0;
+      }
+      if (segIdx >= segments.length) return null;
+      return segments[segIdx][segPos++];
+    }
+
+    int? readUint16() {
+      final b0 = readByte();
+      final b1 = readByte();
+      if (b0 == null || b1 == null) return null;
+      return b0 | (b1 << 8);
+    }
+
+    int? readUint32() {
+      final b0 = readByte();
+      final b1 = readByte();
+      final b2 = readByte();
+      final b3 = readByte();
+      if (b0 == null || b1 == null || b2 == null || b3 == null) return null;
+      return b0 + (b1 * 256) + (b2 * 65536) + (b3 * 16777216);
+    }
+
+    void skipBytes(int count) {
+      int remaining = count;
+      while (remaining > 0 && segIdx < segments.length) {
+        final int avail = segments[segIdx].length - segPos;
+        if (avail <= 0) {
+          segIdx++;
+          segPos = 0;
+        } else if (remaining < avail) {
+          segPos += remaining;
+          remaining = 0;
+        } else {
+          remaining -= avail;
+          segIdx++;
+          segPos = 0;
+        }
+      }
+    }
+
+    final strings = <String>[];
+    for (int i = 0; i < uniqueCount; i++) {
+      final int? cch = readUint16();
+      final int? flags = readByte();
+      if (cch == null || flags == null) break;
+
+      bool isUnicode = (flags & 0x01) != 0;
+      final bool hasExt = (flags & 0x04) != 0;
+      final bool hasRich = (flags & 0x08) != 0;
+
+      final int cRun = hasRich ? (readUint16() ?? 0) : 0;
+      final int cbExt = hasExt ? (readUint32() ?? 0) : 0;
+
+      final buffer = StringBuffer();
+      int charsRead = 0;
+      while (charsRead < cch && segIdx < segments.length) {
+        if (segPos >= segments[segIdx].length) {
+          segIdx++;
+          segPos = 0;
+          if (segIdx >= segments.length) break;
+          final int contFlags = segments[segIdx][segPos++];
+          isUnicode = (contFlags & 0x01) != 0;
+        }
+
+        final int bytesPerChar = isUnicode ? 2 : 1;
+        final int availChars =
+            (segments[segIdx].length - segPos) ~/ bytesPerChar;
+        if (availChars <= 0) {
+          segIdx++;
+          segPos = 0;
+          continue;
+        }
+
+        final int needed = cch - charsRead;
+        final int take = needed < availChars ? needed : availChars;
+
+        if (isUnicode) {
+          final units = <int>[];
+          for (int k = 0; k < take; k++) {
+            final int lo = segments[segIdx][segPos++];
+            final int hi = segments[segIdx][segPos++];
+            units.add(lo | (hi << 8));
+          }
+          buffer.write(String.fromCharCodes(units));
+        } else {
+          buffer.write(
+            latin1.decode(
+              Uint8List.sublistView(
+                segments[segIdx],
+                segPos,
+                segPos + take,
+              ),
+            ),
+          );
+          segPos += take;
+        }
+        charsRead += take;
+      }
+
+      strings.add(buffer.toString());
+      skipBytes((cRun * 4) + cbExt);
+    }
+
+    return strings;
+  }
+
+  ({String value, int nextOffset}) _readBiff8String(
+    Uint8List bytes,
+    int offset, {
+    required bool isShortString,
+  }) {
+    if (offset >= bytes.length) return (value: '', nextOffset: offset);
+    final data = ByteData.sublistView(bytes);
+    int pos = offset;
+
+    int cch;
+    if (isShortString) {
+      cch = data.getUint8(pos);
+      pos += 1;
+    } else {
+      if (pos + 2 > bytes.length) return (value: '', nextOffset: pos);
+      cch = data.getUint16(pos, Endian.little);
+      pos += 2;
+    }
+
+    if (pos >= bytes.length) return (value: '', nextOffset: pos);
+    final int flags = data.getUint8(pos);
+    pos += 1;
+
+    final bool isUnicode = (flags & 0x01) != 0;
+    final bool hasExt = (flags & 0x04) != 0;
+    final bool hasRich = (flags & 0x08) != 0;
+
+    int cRun = 0;
+    if (hasRich && pos + 2 <= bytes.length) {
+      cRun = data.getUint16(pos, Endian.little);
+      pos += 2;
+    }
+
+    int cbExt = 0;
+    if (hasExt && pos + 4 <= bytes.length) {
+      cbExt = data.getUint32(pos, Endian.little);
+      pos += 4;
+    }
+
+    final int byteCount = isUnicode ? cch * 2 : cch;
+    final int endPos =
+        pos + byteCount <= bytes.length ? pos + byteCount : bytes.length;
+
+    String value = '';
+    if (isUnicode) {
+      final units = <int>[];
+      for (int i = pos; i + 2 <= endPos; i += 2) {
+        units.add(data.getUint16(i, Endian.little));
+      }
+      value = String.fromCharCodes(units);
+    } else {
+      value = latin1.decode(Uint8List.sublistView(bytes, pos, endPos));
+    }
+
+    final int nextOffset = endPos + (cRun * 4) + cbExt;
+    return (value: value, nextOffset: nextOffset);
+  }
+
+  double _decodeRkValue(int rk) {
+    final bool div100 = (rk & 0x01) != 0;
+    final bool isInt = (rk & 0x02) != 0;
+    double val;
+
+    if (isInt) {
+      final int unsigned30 = rk >>> 2;
+      final int signed30 = (unsigned30 & 0x20000000) != 0
+          ? (unsigned30 - 0x40000000)
+          : unsigned30;
+      val = signed30.toDouble();
+    } else {
+      final bd = ByteData(8);
+      bd.setUint32(0, 0, Endian.little);
+      bd.setUint32(4, rk & 0xFFFFFFFC, Endian.little);
+      val = bd.getFloat64(0, Endian.little);
+    }
+
+    return div100 ? val / 100.0 : val;
+  }
+
+  String _formatBiff8Number(
+    double value,
+    int xfIndex,
+    List<int> xfFormatIndices,
+    Map<int, String> customFormats,
+  ) {
+    final int fmtId = (xfIndex >= 0 && xfIndex < xfFormatIndices.length)
+        ? xfFormatIndices[xfIndex]
+        : 0;
+
+    if (_isExcelDateFormat(fmtId, customFormats[fmtId]) &&
+        value >= 1 &&
+        value < 2958466) {
+      final dt = DateTime.utc(1899, 12, 30)
+          .add(Duration(milliseconds: (value * 86400000).round()));
+      final dateStr =
+          '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+      if (dt.hour == 0 && dt.minute == 0 && dt.second == 0) {
+        return dateStr;
+      }
+      return '$dateStr ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
+    }
+
+    if (value == value.truncateToDouble() &&
+        value.abs() < 9007199254740992) {
+      return value.toInt().toString();
+    }
+    return value.toString();
+  }
+
+  bool _isExcelDateFormat(int fmtId, String? customFormat) {
+    if ((fmtId >= 14 && fmtId <= 22) || (fmtId >= 45 && fmtId <= 47)) {
+      return true;
+    }
+    if (customFormat == null || customFormat.isEmpty) return false;
+
+    final cleaned = customFormat
+        .replaceAll(RegExp(r'"[^"]*"'), '')
+        .replaceAll(RegExp(r'\[[^\]]*\]'), '')
+        .toLowerCase();
+
+    return cleaned.contains('yy') || cleaned.contains('dd');
+  }
+
+  List<String> _buildUniqueHeaders(List<String> rawHeaders) {
+    final int lastNonEmptyCol =
+        rawHeaders.lastIndexWhere((cell) => cell.trim().isNotEmpty);
+    if (lastNonEmptyCol == -1) return [];
+
+    final trimmedHeaders = rawHeaders.sublist(0, lastNonEmptyCol + 1);
+    final headers = <String>[];
+    final seenCounts = <String, int>{};
+
+    for (int i = 0; i < trimmedHeaders.length; i++) {
+      final baseName = trimmedHeaders[i].trim().isEmpty
+          ? 'Column ${i + 1}'
+          : trimmedHeaders[i].trim();
+      final count = (seenCounts[baseName] ?? 0) + 1;
+      seenCounts[baseName] = count;
+      headers.add(count == 1 ? baseName : '$baseName ($count)');
+    }
+
+    return headers;
+  }
+
+  bool _isLegacyBinaryXls(Uint8List bytes) {
+    if (bytes.length < 8) return false;
+    return bytes[0] == 0xD0 &&
+        bytes[1] == 0xCF &&
+        bytes[2] == 0x11 &&
+        bytes[3] == 0xE0 &&
+        bytes[4] == 0xA1 &&
+        bytes[5] == 0xB1 &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0xE1;
+  }
+
+  List<List<String>> _parseFallbackTabularBytes(Uint8List bytes) {
+    String text = utf8.decode(bytes, allowMalformed: true);
+    if (text.startsWith('\uFEFF')) {
+      text = text.substring(1);
+    }
+
+    final sample = text.length > 512 ? text.substring(0, 512) : text;
+    if (sample.contains('\u0000')) {
+      return [];
+    }
+
+    final lower = text.toLowerCase();
+    if (lower.contains('<tr') && lower.contains('<td')) {
+      return _parseHtmlTableGrid(text);
+    }
+
+    final lines = text.split(RegExp(r'\r\n|\r|\n'));
+    while (lines.isNotEmpty && lines.last.trim().isEmpty) {
+      lines.removeLast();
+    }
+
+    if (lines.isEmpty) return [];
+
+    final headerSample = lines.length > 13 ? lines[13] : lines.first;
+    final delimiter = _detectDelimiter(headerSample);
+    return lines.map((line) => _splitDelimitedLine(line, delimiter)).toList();
+  }
+
+  List<List<String>> _parseHtmlTableGrid(String htmlText) {
+    final rows = <List<String>>[];
+    final rowMatches = RegExp(
+      r'<tr[^>]*>(.*?)</tr>',
+      caseSensitive: false,
+      dotAll: true,
+    ).allMatches(htmlText);
+
+    for (final rowMatch in rowMatches) {
+      final rowHtml = rowMatch.group(1) ?? '';
+      final cellMatches = RegExp(
+        r'<t[dh][^>]*>(.*?)</t[dh]>',
+        caseSensitive: false,
+        dotAll: true,
+      ).allMatches(rowHtml);
+
+      final cells = <String>[];
+      for (final cellMatch in cellMatches) {
+        final rawCell = cellMatch.group(1) ?? '';
+        final stripped = rawCell
+            .replaceAll(RegExp(r'<[^>]*>'), ' ')
+            .replaceAll('&nbsp;', ' ')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&quot;', '"')
+            .replaceAll('&#39;', "'")
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        cells.add(stripped);
+      }
+
+      if (cells.isNotEmpty) {
+        rows.add(cells);
+      }
+    }
+
+    return rows;
+  }
+
+  String _detectDelimiter(String sampleLine) {
+    const candidates = ['\t', ',', ';', '|'];
+    String best = ',';
+    int bestCount = 0;
+
+    for (final candidate in candidates) {
+      final count = candidate.allMatches(sampleLine).length;
+      if (count > bestCount) {
+        bestCount = count;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  List<String> _splitDelimitedLine(String line, String delimiter) {
+    final cells = <String>[];
+    final buffer = StringBuffer();
+    bool inQuotes = false;
+
+    for (int i = 0; i < line.length; i++) {
+      final char = line[i];
+      if (char == '"') {
+        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+          buffer.write('"');
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char == delimiter && !inQuotes) {
+        cells.add(buffer.toString().trim());
+        buffer.clear();
+      } else {
+        buffer.write(char);
+      }
+    }
+
+    cells.add(buffer.toString().trim());
+    return cells;
+  }
+
+  String _cellToString(Data? cell) {
+    try {
+      final val = cell?.value;
+      if (val == null) return '';
+      return switch (val) {
+        TextCellValue() => val.value.toString().trim(),
+        IntCellValue() => val.value.toString().trim(),
+        DoubleCellValue() => val.value == val.value.truncateToDouble()
+            ? val.value.toInt().toString()
+            : val.value.toString().trim(),
+        BoolCellValue() => val.value.toString().trim(),
+        DateCellValue() =>
+          '${val.day.toString().padLeft(2, '0')}/${val.month.toString().padLeft(2, '0')}/${val.year}',
+        DateTimeCellValue() =>
+          '${val.day.toString().padLeft(2, '0')}/${val.month.toString().padLeft(2, '0')}/${val.year} ${val.hour.toString().padLeft(2, '0')}:${val.minute.toString().padLeft(2, '0')}:${val.second.toString().padLeft(2, '0')}',
+        TimeCellValue() => val.asDuration().toString().trim(),
+        FormulaCellValue() => val.formula.trim(),
+      };
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void clearUploadedFile() {
+    uploadedFileName = null;
+    uploadedFileBytes = null;
+    tableHeaders.clear();
+    uploadedRows.clear();
+    formattedExcelData = '';
+    _safeNotify();
+  }
+
+  Future<void> confirmAndPostData() async {
+    if (isLoading || !hasAccess) return;
+
+    if (formattedExcelData.isEmpty ||
+        uploadedFileName == null ||
+        uploadedRows.isEmpty) {
+      CustomToast.showCustomErrorToast(
+        message: "Please upload an Excel file first",
+      );
+      return;
+    }
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.uploadPaymentResponseData(
+        fileName: uploadedFileName!,
+        excelDataString: formattedExcelData,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response is Map &&
+          response['data'] != null &&
+          response['status'] == 200) {
+        final resultValue = _extractFirstValue(response);
+        if (resultValue != null && resultValue.contains('±')) {
+          final parts = resultValue.split('±');
+          alertMessage = parts.length > 1 && parts[1].isNotEmpty
+              ? parts[1]
+              : resultValue;
+        } else {
+          alertMessage =
+              "Successfully uploaded ${uploadedRows.length} payment response records.";
+        }
+        clearUploadedFile();
+      } else {
+        alertMessage = "Failed to post payment response data.";
+      }
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Unexpected error while uploading Excel data",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  String? _extractFirstValue(dynamic res) {
+    final resultList = _extractResultList(res);
+    if (resultList != null && resultList.isNotEmpty) {
+      final firstItem = resultList.first;
+      if (firstItem is Map && firstItem.isNotEmpty) {
+        return firstItem.values.first.toString();
+      }
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}
