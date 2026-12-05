@@ -1,1 +1,84 @@
 
+ELSIF p_flag = 'MANPAYUPLOAD_FILE_UPLOAD' THEN
+  v_rows := splitstr(TRIM(p_pageval), '*');
+  FOR j IN 1 .. v_rows.COUNT LOOP
+    v_cols := splitstr(v_clean_row, '~');
+                    INSERT INTO PAYMENT_RESPONSE_EXCEL (
+                    sr_no,
+                    corporate_name,
+                    pay_date,
+                    corporate_id,
+                    bank_batch_no,
+                    corporate_code,
+                    pay_mode,
+                    debit_accountno,
+                    corporate_acc_desc,
+                    bene_name,
+                    bene_acc_no,
+                    amount,
+                    bene_ifsc,
+                    bene_bank,
+                    utr_no,
+                    resp_status,
+                    initiated_date,
+                    settlement_date,
+                    rejected_status,
+                    reversal_status,
+                    status_id,
+                    uploaded_on,
+                    uploaded_by,
+                    processed_on
+                ) VALUES (
+                    v_cols(1),                                          -- sr_no
+                    v_cols(2),                                          -- corporate_name
+                    v_cols(3),                                          -- pay_date
+                    v_cols(4),                                          -- corporate_id
+                    v_cols(5),                                          -- bank_batch_no
+                    v_cols(6),                                         -- corporate_code
+                    v_cols(7),                                          -- pay_mode
+                    v_cols(8),                                        -- debit_accountno
+                    v_cols(9),                                          -- corporate_acc_desc
+                    v_cols(10),                                        -- bene_name
+                    v_cols(11),                                         -- bene_acc_no
+                    v_cols(12),            -- amount (strips commas if formatted)
+                    v_cols(13),                                        -- bene_ifsc
+                    v_cols(14),                                         -- bene_bank
+                    v_cols(15),                                        -- utr_no
+                    v_cols(16),                                      -- resp_status
+                    v_cols(17),                                        -- initiated_date
+                    v_cols(18),                                         -- settlement_date
+                    v_cols(19),                                         -- rejected_status
+                    v_cols(20),                                         -- reversal_status
+                    v_cols(21),                                                    -- status_id (default 1 = Uploaded)
+                    v_cols(22),                                                 -- uploaded_on
+                    v_cols(23),                                         -- uploaded_by (or replace with p_userid)
+                    v_cols(24),                                                     -- processed_on
+                );
+  END LOOP; 
+  create table PAYMENT_RESPONSE_EXCEL
+(
+  sr_no              VARCHAR2(20),
+  corporate_name     VARCHAR2(50),
+  pay_date           VARCHAR2(20),
+  corporate_id       VARCHAR2(100),
+  bank_batch_no      VARCHAR2(100),
+  corporate_code     VARCHAR2(100),
+  pay_mode           VARCHAR2(50),
+  debit_accountno    VARCHAR2(100),
+  corporate_acc_desc VARCHAR2(100),
+  bene_name          VARCHAR2(100),
+  bene_acc_no        VARCHAR2(100),
+  amount             NUMBER(30,2),
+  bene_ifsc          VARCHAR2(100),
+  bene_bank          VARCHAR2(100),
+  utr_no             VARCHAR2(100),
+  resp_status        VARCHAR2(500),
+  initiated_date     VARCHAR2(20),
+  settlement_date    VARCHAR2(20),
+  rejected_status    VARCHAR2(500),
+  reversal_status    VARCHAR2(500),
+  status_id          NUMBER,
+  uploaded_on        DATE,
+  uploaded_by        VARCHAR2(20),
+  processed_on       DATE
+)
