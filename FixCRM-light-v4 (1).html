@@ -1,1 +1,119 @@
 
+else if (PostReqDto.p_flag == "MANPAYUPLOAD_FILE_UPLOAD_NEW")
+{
+    var rows = PostReqDto.p_pageval.Split('*');
+    int uploadedCnt = 0;
+    int notUploadedCnt = 0;
+
+    foreach (var row in rows)
+    {
+        if (string.IsNullOrWhiteSpace(row))
+        {
+            continue;
+        }
+
+        var cols = row.Split('~');
+        string? corporateId = cols.Length > 3 && !string.IsNullOrWhiteSpace(cols[3]) ? cols[3].Trim() : null;
+
+        var existingCount = await connection.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*)
+              FROM PAYMENT_RESPONSE_EXCEL t
+              WHERE t.corporate_id = :CorporateId
+                AND (UPPER(t.resp_status) = 'PAID' OR UPPER(t.resp_status) = 'FAILED')",
+            new { CorporateId = corporateId });
+
+        if (existingCount == 0)
+        {
+            await connection.ExecuteAsync(
+                @"INSERT INTO PAYMENT_RESPONSE_EXCEL (
+                    sr_no,
+                    corporate_name,
+                    pay_date,
+                    corporate_id,
+                    bank_batch_no,
+                    corporate_code,
+                    pay_mode,
+                    debit_accountno,
+                    corporate_acc_desc,
+                    bene_name,
+                    bene_acc_no,
+                    amount,
+                    bene_ifsc,
+                    bene_bank,
+                    utr_no,
+                    resp_status,
+                    initiated_date,
+                    settlement_date,
+                    rejected_status,
+                    reversal_status,
+                    status_id,
+                    uploaded_on,
+                    uploaded_by,
+                    REINITIATE_STATUS
+                ) VALUES (
+                    :SrNo,
+                    :CorporateName,
+                    :PayDate,
+                    :CorporateId,
+                    :BankBatchNo,
+                    :CorporateCode,
+                    :PayMode,
+                    :DebitAccountNo,
+                    :CorporateAccDesc,
+                    :BeneName,
+                    :BeneAccNo,
+                    TO_NUMBER(REPLACE(TRIM(NVL(:Amount, '0')), ',', '')),
+                    :BeneIfsc,
+                    :BeneBank,
+                    :UtrNo,
+                    :RespStatus,
+                    :InitiatedDate,
+                    :SettlementDate,
+                    :RejectedStatus,
+                    :ReversalStatus,
+                    1,
+                    SYSDATE,
+                    :UploadedBy,
+                    :ReinitiateStatus
+                )",
+                new
+                {
+                    SrNo = cols.Length > 0 && !string.IsNullOrWhiteSpace(cols[0]) ? cols[0].Trim() : null,
+                    CorporateName = cols.Length > 1 && !string.IsNullOrWhiteSpace(cols[1]) ? cols[1].Trim() : null,
+                    PayDate = cols.Length > 2 && !string.IsNullOrWhiteSpace(cols[2]) ? cols[2].Trim() : null,
+                    CorporateId = corporateId,
+                    BankBatchNo = cols.Length > 4 && !string.IsNullOrWhiteSpace(cols[4]) ? cols[4].Trim() : null,
+                    CorporateCode = cols.Length > 5 && !string.IsNullOrWhiteSpace(cols[5]) ? cols[5].Trim() : null,
+                    PayMode = cols.Length > 6 && !string.IsNullOrWhiteSpace(cols[6]) ? cols[6].Trim() : null,
+                    DebitAccountNo = cols.Length > 7 && !string.IsNullOrWhiteSpace(cols[7]) ? cols[7].Trim() : null,
+                    CorporateAccDesc = cols.Length > 8 && !string.IsNullOrWhiteSpace(cols[8]) ? cols[8].Trim() : null,
+                    BeneName = cols.Length > 9 && !string.IsNullOrWhiteSpace(cols[9]) ? cols[9].Trim() : null,
+                    BeneAccNo = cols.Length > 10 && !string.IsNullOrWhiteSpace(cols[10]) ? cols[10].Trim() : null,
+                    Amount = cols.Length > 11 && !string.IsNullOrWhiteSpace(cols[11]) ? cols[11].Trim() : null,
+                    BeneIfsc = cols.Length > 12 && !string.IsNullOrWhiteSpace(cols[12]) ? cols[12].Trim() : null,
+                    BeneBank = cols.Length > 13 && !string.IsNullOrWhiteSpace(cols[13]) ? cols[13].Trim() : null,
+                    UtrNo = cols.Length > 14 && !string.IsNullOrWhiteSpace(cols[14]) ? cols[14].Trim() : null,
+                    RespStatus = cols.Length > 15 && !string.IsNullOrWhiteSpace(cols[15]) ? cols[15].Trim() : null,
+                    InitiatedDate = cols.Length > 16 && !string.IsNullOrWhiteSpace(cols[16]) ? cols[16].Trim() : null,
+                    SettlementDate = cols.Length > 17 && !string.IsNullOrWhiteSpace(cols[17]) ? cols[17].Trim() : null,
+                    RejectedStatus = cols.Length > 18 && !string.IsNullOrWhiteSpace(cols[18]) ? cols[18].Trim() : null,
+                    ReversalStatus = cols.Length > 19 && !string.IsNullOrWhiteSpace(cols[19]) ? cols[19].Trim() : null,
+                    UploadedBy = cols.Length > 22 && !string.IsNullOrWhiteSpace(cols[22]) ? cols[22].Trim() : null,
+                    ReinitiateStatus = cols.Length > 23 && !string.IsNullOrWhiteSpace(cols[23]) ? cols[23].Trim() : null
+                });
+
+            uploadedCnt++;
+        }
+        else
+        {
+            notUploadedCnt++;
+        }
+    }
+
+    response = new
+    {
+        result = new[] { new { RES = $"Success~{uploadedCnt}~{notUploadedCnt}", STATUS = 1 } },
+        errorMsg = (string?)null,
+        errorStat = (string?)null
+    };
+}
