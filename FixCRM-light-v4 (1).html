@@ -1,1 +1,201 @@
 
+import 'package:excel_plus/excel_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_report/repository/payment_file_report_repo.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+
+class PaymentFileReportController extends ChangeNotifier {
+  final _api = PaymentFileReportRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool _isDisposed = false;
+
+  int _rowsPerPage = 10;
+  int get rowsPerPage => _rowsPerPage;
+
+  void updateRowsPage({required int data}) {
+    _rowsPerPage = data;
+    _safeNotify();
+  }
+
+  List<Map<String, dynamic>> reportData = [];
+  List<Map<String, dynamic>> filteredReportData = [];
+  List<String> tableHeaders = [];
+  int reportVersion = 0;
+
+  String? alertMessage;
+  String? resError;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  final TextEditingController searchController = TextEditingController();
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    clearAlert();
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString()) == 0) {
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      await fetchReport();
+    } catch (e) {
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> fetchReport({String pageVal = "1|"}) async {
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.fetchReport(pageVal: pageVal);
+      if (_handleUnauthorized(response)) return;
+
+      final rows = _extractMapList(response);
+      reportData = rows;
+      filteredReportData = List<Map<String, dynamic>>.from(rows);
+      tableHeaders = rows.isNotEmpty ? rows.first.keys.toList() : [];
+      searchController.clear();
+      reportVersion++;
+    } catch (e) {
+      reportData = [];
+      filteredReportData = [];
+      tableHeaders = [];
+      CustomToast.showCustomErrorToast(message: "Failed to load report data.");
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  void onSearchChanged(String query) {
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) {
+      filteredReportData = List<Map<String, dynamic>>.from(reportData);
+    } else {
+      filteredReportData = reportData.where((row) {
+        return row.values.any(
+          (val) => (val?.toString().toLowerCase() ?? '').contains(trimmed),
+        );
+      }).toList();
+    }
+    _safeNotify();
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    filteredReportData = List<Map<String, dynamic>>.from(reportData);
+    _safeNotify();
+  }
+
+  void exportToExcel() {
+    if (filteredReportData.isEmpty || tableHeaders.isEmpty) {
+      CustomToast.showCustomErrorToast(message: "No data available to export");
+      return;
+    }
+
+    try {
+      final excel = Excel.createExcel();
+      final defaultSheet = excel.getDefaultSheet();
+      const sheetName = 'Payment_File_Report';
+      if (defaultSheet != null && defaultSheet != sheetName) {
+        excel.rename(defaultSheet, sheetName);
+      }
+
+      final sheet = excel[sheetName];
+      sheet.appendRow(
+        tableHeaders.map((h) => TextCellValue(formatHeaderLabel(h))).toList(),
+      );
+
+      for (final row in filteredReportData) {
+        sheet.appendRow(
+          tableHeaders.map((h) {
+            final value = row[h];
+            if (value == null) return TextCellValue('');
+            if (value is int) return IntCellValue(value);
+            if (value is double) return DoubleCellValue(value);
+            return TextCellValue(value.toString());
+          }).toList(),
+        );
+      }
+
+      final timestamp = DateFormat('ddMMyyyy_HHmmss').format(DateTime.now());
+      excel.save(fileName: 'Payment_File_Report_$timestamp.xlsx');
+
+      CustomToast.showCustomToast(
+        message: "Exported ${filteredReportData.length} rows to Excel",
+      );
+    } catch (e) {
+      CustomToast.showCustomErrorToast(message: "Failed to export Excel file");
+    }
+  }
+
+  String formatHeaderLabel(String key) {
+    return key.replaceAll('_', ' ').toUpperCase();
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    resError = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  List<Map<String, dynamic>>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<Map<String, dynamic>>;
+    }
+    return null;
+  }
+
+  List<Map<String, dynamic>> _extractMapList(dynamic res) {
+    final result = _extractResultList(res);
+    if (result == null) return [];
+
+    return result
+        .whereType()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    searchController.dispose();
+    super.dispose();
+  }
+}
