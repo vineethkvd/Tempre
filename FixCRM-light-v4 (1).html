@@ -1,1 +1,614 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_report/repository/payment_file_report_repo.dart';
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_report/view/CustomGenericDropdown.dart';
+
+class PaymentFileReportController extends ChangeNotifier {
+  final _api = PaymentFileReportRepo();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool _isDisposed = false;
+ int _rowsPerPage = 10;
+  int get rowsPerPage => _rowsPerPage;
+
+  void updateRowsPage({required int data}) {
+    _rowsPerPage = data;
+    notifyListeners();
+  }
+
+  int? selectedStatusId;
+  int? selectedRejectedReasonId;
+
+  String? alertMessage;
+  String? resError;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  final TextEditingController fromDateController = TextEditingController();
+  final TextEditingController toDateController = TextEditingController();
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    clearAlert();
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString()) == 0) {
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      await Future.wait([fetchStatus(), fetchRejectedReason()]);
+      reportData.clear();
+    } catch (e) {
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> fetchStatus() async {
+    try {
+      final response = await _api.fetchStatus();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractMapList(response);
+      if (result.isNotEmpty) {
+        resError = null;
+        statusList = result.map((item) {
+          return DropdownItem<int>(
+            value: num.parse(item['ID'].toString()).toInt(),
+            text: item['STATUS_VALUE'].toString(),
+          );
+        }).toList();
+
+        if (statusList.isNotEmpty) {
+          selectedStatusId = statusList.first.value;
+        }
+        _safeNotify();
+      }
+    } catch (e) {
+      resError = "Failed to load statuses.";
+      _safeNotify();
+    }
+  }
+
+  Future<void> fetchRejectedReason() async {
+    try {
+      final response = await _api.fetchRejectedReason();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractMapList(response);
+      if (result.isNotEmpty) {
+        resError = null;
+        rejectedReasonList = result.map((item) {
+          return DropdownItem<int>(
+            value: num.parse(item['ID'].toString()).toInt(),
+            text: item['STATUS_VALUE'].toString(),
+          );
+        }).toList();
+
+        if (rejectedReasonList.isNotEmpty) {
+          selectedRejectedReasonId = rejectedReasonList.first.value;
+        }
+        _safeNotify();
+      }
+    } catch (e) {
+      resError = "Failed to load rejected reasons.";
+      _safeNotify();
+    }
+  }
+
+  void setSelectedStatus(int? id) {
+    selectedStatusId = id;
+    _safeNotify();
+  }
+
+  void setSelectedRejectedReason(int? id) {
+    selectedRejectedReasonId = id;
+    _safeNotify();
+  }
+
+  void setFromDt(String date) {
+    fromDateController.text = date;
+    _safeNotify();
+  }
+
+  void setToDate(String date) {
+    toDateController.text = date;
+    _safeNotify();
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    resError = null;
+    isAuthError = false;
+    isSessionExpired = false;
+    _safeNotify();
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  List<Map<String, dynamic>> _extractMapList(dynamic res) {
+    final result = _extractResultList(res);
+    if (result == null) return [];
+
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    fromDateController.dispose();
+    toDateController.dispose();
+    super.dispose();
+  }
+}
+import '../../../../../../../../core/helpers/cache_helper/app_cache_helper.dart';
+import '../../../../../../../../core/helpers/encryption/app_encryption_helper.dart';
+import '../../../../../../../../core/helpers/encryption/encryption_value.dart';
+import '../../../../../../../../core/helpers/network/api_endpoints.dart';
+import '../../../../../../../../core/helpers/network/network_api_services.dart';
+
+class PaymentFileReportRepo {
+  final _apiService = NetworkApiServices();
+  final _appCacheHelper = AppCacheHelper();
+  final _appDecryptHelper = AppEncryptionHelper();
+
+  Future<String> _getToken() async {
+    final token = await _appCacheHelper.getData("token");
+    return token?.toString() ?? '';
+  }
+
+  Future<String> _getDecryptedEmpId() async {
+    final encrptEmpId = await _appCacheHelper.getData("empCode");
+    return _appDecryptHelper.decryptData(
+      data: encrptEmpId.toString(),
+      baseKey: EncryptionValue.keyAsString,
+      ivKey: EncryptionValue.ivAsString,
+    );
+  }
+
+  Future<dynamic> checkAccess() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "MANPAYDOWNLOAD_ACCESS";
+    final String pPageval = empId;
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+     Future<dynamic> fetchReport() async {
+
+
+    String pFlag = "MANPAYDOWNLOAD_REPORT";
+    String pPageval = "1|";
+    String pParaval = "1";
+
+    dynamic response = await _apiService.getApi(
+        "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+        token: encryptToken);
+    return response;
+  }
+}
+
+       import 'package:flutter/material.dart';
+import 'package:flutter_payment_app/core/utils/shared/component/widgets/custom_button.dart';
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_report/view/CustomGenericDropdown.dart';
+
+import 'package:flutter_payment_app/features/payments/view/payments/payment_file_report/controller/payment_file_report_controller.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
+
+class PaymentFileReportPage extends StatelessWidget {
+  const PaymentFileReportPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
+
+    return ChangeNotifierProvider(
+      create: (_) => PaymentFileReportController()..loadInitialData(),
+      child: Consumer<PaymentFileReportController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
+          }
+
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'PAYMENT FILE REPORT'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor.withValues(
+                                  alpha: 0.7,
+                                ),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildMainCard(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainCard(
+    BuildContext context,
+    PaymentFileReportController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    return Container(
+      width: isTablet ? size.width * 0.8 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'MANUAL PAYMENT FILE REPORT',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              padding: const EdgeInsets.all(8.0),
+              width: isTablet ? size.width * 0.7 : size.width * 0.9,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4.0),
+                          child: CustomGenericDropdown<int>(
+                            title: 'Payment Type:',
+                            hint: 'Select Payment',
+                            selectedValue: provider.selectedStatusId,
+                            items: provider.statusList,
+                            onChanged: provider.setSelectedStatus,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                          child: CustomGenericDropdown<int>(
+                            title: 'Rejected Reason:',
+                            hint: 'Select Rejected Reason',
+                            selectedValue: provider.selectedRejectedReasonId,
+                            items: provider.rejectedReasonList,
+                            onChanged: provider.setSelectedRejectedReason,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildDatePickerColumn(
+                          context: context,
+                          isTablet: isTablet,
+                          title: 'Select transaction date (To)',
+                          controller: provider.toDateController,
+                          onDateSelected: provider.setToDate,
+                          isFromDate: false,
+                          provider: provider,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildDatePickerColumn(
+                          context: context,
+                          isTablet: isTablet,
+                          title: 'Select transaction date (From)',
+                          controller: provider.fromDateController,
+                          onDateSelected: provider.setFromDt,
+                          isFromDate: true,
+                          provider: provider,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CustomButton(
+                text: 'Generate',
+                txtColor: Colors.white,
+                btnColor: AppColor.drawerColor,
+                borderRadious: 8,
+                width: isTablet ? 120 : 100,
+                height: 30,
+                onPressed: () {},
+              ),
+              const SizedBox(width: 15),
+              CustomButton(
+                text: 'Exit',
+                txtColor: Colors.white,
+                btnColor: AppColor.errorTxt,
+                borderRadious: 8,
+                width: isTablet ? 120 : 100,
+                height: 30,
+                onPressed: () => context.pop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDatePickerColumn({
+    required BuildContext context,
+    required bool isTablet,
+    required String title,
+    required TextEditingController controller,
+    required Function(String) onDateSelected,
+    required bool isFromDate,
+    required PaymentFileReportController provider,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CustomText(
+            text: title,
+            fontSize: isTablet ? 12 : 10,
+            fontFamily: 'poppinsRegular',
+            color: Colors.black,
+          ),
+          const SizedBox(height: 4),
+          Container(
+            height: 30,
+            decoration: BoxDecoration(
+              color: AppColor.primaryColor,
+              border: Border.all(width: 1, color: AppColor.dividerColor),
+              borderRadius: BorderRadius.circular(8.0),
+            ),
+            child: InkWell(
+              onTap: () async {
+                if (!isFromDate && provider.fromDateController.text.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Please select from date first"),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+
+                DateTime? pickedDate = await showDatePicker(
+                  context: context,
+                  initialDate: DateTime.now(),
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime.now(),
+                );
+
+                if (pickedDate != null) {
+                  if (!isFromDate) {
+                    DateTime? fromDate = _parseDateSafely(
+                      provider.fromDateController.text,
+                    );
+                    if (fromDate != null && pickedDate.isBefore(fromDate)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("To date cannot be before From date"),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+                  }
+                  String formattedDate = DateFormat('dd-MMM-yyyy')
+                      .format(pickedDate)
+                      .toUpperCase();
+                  onDateSelected(formattedDate);
+                }
+              },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: CustomText(
+                        text: controller.text.isEmpty
+                            ? "Select Date"
+                            : controller.text,
+                        fontSize: isTablet ? 10 : 9,
+                        fontFamily: 'poppinsRegular',
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: Icon(
+                      Icons.calendar_month,
+                      size: 15,
+                      color: Colors.brown,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  DateTime? _parseDateSafely(String dateText) {
+    try {
+      return DateFormat('dd-MMM-yyyy').parse(dateText.trim().toUpperCase());
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
