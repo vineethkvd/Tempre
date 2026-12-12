@@ -1,1 +1,735 @@
 
+@{
+    ViewData["Title"] = "rent_advance_writeoff_form_new";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="stylesheet" href="~/css/index.css">
+    <script src="~/js/site.js"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rent Advance Adjustment / Write Off</title>
+    <style>
+        .writeoff-container {
+            width: 900px;
+            margin: 20px auto;
+            background-color: #ffffff;
+            border: 1px solid #b0bec5;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .writeoff-header {
+            background-color: #66001f;
+            color: #ffffff;
+            text-align: center;
+            font-weight: bold;
+            font-size: 15px;
+            padding: 10px;
+            text-decoration: underline;
+            letter-spacing: 0.5px;
+        }
+
+        .writeoff-body {
+            padding: 20px;
+        }
+
+        .form-label-right {
+            font-weight: 600;
+            font-size: 13px;
+            text-align: right;
+            padding-top: 5px;
+        }
+
+        .table-custom {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+            .table-custom th {
+                background-color: #d8bfd8;
+                border: 1px solid #888;
+                padding: 6px 8px;
+                text-align: center;
+            }
+
+            .table-custom td {
+                border: 1px solid #888;
+                padding: 6px 8px;
+            }
+
+        .table-total-row {
+            background-color: #f5deb3;
+            font-weight: bold;
+        }
+
+        .section-hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="writeoff-container">
+        <div class="writeoff-header">RENT ADVANCE ADJUSTMENT / WRITE OFF</div>
+
+        <div class="writeoff-body">
+            <!-- Selection Section -->
+            <div class="row mb-3 align-items-center">
+                <label class="col-md-3 form-label-right">Select Rent Type :</label>
+                <div class="col-md-6">
+                    <select id="cmbRentType" class="form-select form-select-sm" onchange="onRentTypeChange()">
+                        <option value="-1">--- SELECT RENT TYPE ---</option>
+                        <option value="1">BRANCH RENT</option>
+                        <option value="2">HOSTEL RENT</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row mb-3 align-items-center" id="rowBranch">
+                <label class="col-md-3 form-label-right">Select Branch :</label>
+                <div class="col-md-6">
+                    <select id="cmbBranch" class="form-select form-select-sm" onchange="onBranchChange()">
+                        <option value="-1">--- SELECT ---</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row mb-3 align-items-center section-hidden" id="rowFlat">
+                <label class="col-md-3 form-label-right">Select Flat :</label>
+                <div class="col-md-6">
+                    <select id="cmbFlat" class="form-select form-select-sm" onchange="getFlatDetails()">
+                        <option value="-1">--- SELECT FLAT NAME ---</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Flat Summary Section -->
+            <div id="secFlatDetails" class="section-hidden">
+                <hr />
+                <div class="row mb-2 align-items-center">
+                    <label class="col-md-2 form-label-right">Flat No :</label>
+                    <div class="col-md-4">
+                        <input type="text" id="txtFlatNo" class="form-control form-control-sm" readonly />
+                    </div>
+                    <label class="col-md-2 form-label-right">Category :</label>
+                    <div class="col-md-4">
+                        <input type="text" id="txtCategory" class="form-control form-control-sm" readonly />
+                    </div>
+                </div>
+
+                <div class="row mb-3 align-items-center">
+                    <label class="col-md-2 form-label-right">Advance Paid :</label>
+                    <div class="col-md-4">
+                        <input type="text" id="txtAdvance" class="form-control form-control-sm text-end" readonly />
+                    </div>
+                    <label class="col-md-2 form-label-right">Already Reversed :</label>
+                    <div class="col-md-4">
+                        <input type="text" id="txtReversed" class="form-control form-control-sm text-end" readonly />
+                    </div>
+                </div>
+
+                <!-- Rent Owner Table -->
+                <div id="secRentDtl" class="mb-3 section-hidden">
+                    <table class="table-custom" id="tblRentDtl">
+                        <thead>
+                            <tr>
+                                <th style="width: 20%;">RENT ID</th>
+                                <th style="width: 55%;">OWNER NAME</th>
+                                <th style="width: 25%;">ADVANCE AMOUNT</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+
+                <!-- Reversed Details Link & Table -->
+                <div class="text-center mb-3">
+                    <a href="javascript:void(0)" class="fw-bold text-primary text-decoration-underline" onclick="viewReversedDtl()">
+                        View Advance Reversed Details
+                    </a>
+                </div>
+
+                <div id="secReversedDtl" class="mb-3 section-hidden">
+                    <table class="table-custom" id="tblReversedDtl">
+                        <thead>
+                            <tr>
+                                <th>FLAT NO</th>
+                                <th>REVERSE AMOUNT</th>
+                                <th>REVERSE DATE</th>
+                                <th>STATUS</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+
+                <!-- Write Off Checkbox & Amount -->
+                <div class="text-center mb-3">
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="ckbWriteOff" />
+                        <label class="form-check-label fw-bold" style="color: #400040;" for="ckbWriteOff">
+                            Tick Whether Write Off
+                        </label>
+                    </div>
+                </div>
+
+                <div class="row mb-3 align-items-center">
+                    <label class="col-md-4 form-label-right">Enter Write Off Amount :</label>
+                    <div class="col-md-5">
+                        <input type="text" id="txtRefAmt" class="form-control form-control-sm" maxlength="10"
+                               oninput="onlyNumbers(this)" onchange="onWriteOffAmountChange()" />
+                    </div>
+                </div>
+
+                <!-- Account Split Section -->
+                <div id="secAccountSplit" class="section-hidden">
+                    <div class="row mb-2 align-items-center">
+                        <label class="col-md-3 form-label-right">Rent Account :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtRentAcc" class="form-control form-control-sm" maxlength="10" oninput="onlyNumbers(this)" />
+                        </div>
+                        <label class="col-md-3 form-label-right">Repairs &amp; Maintenance :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtRepMain" class="form-control form-control-sm" maxlength="10" oninput="onlyNumbers(this)" />
+                        </div>
+                    </div>
+
+                    <div class="row mb-2 align-items-center">
+                        <label class="col-md-3 form-label-right">Water :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtWater" class="form-control form-control-sm" maxlength="10" oninput="onlyNumbers(this)" />
+                        </div>
+                        <label class="col-md-3 form-label-right">Staff Account :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtStaffAcc" class="form-control form-control-sm" maxlength="10"
+                                   oninput="onlyNumbers(this)" onchange="onStaffAccChange()" />
+                        </div>
+                    </div>
+
+                    <div class="row mb-3 align-items-center">
+                        <label class="col-md-3 form-label-right">Bad Debtors :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtBad" class="form-control form-control-sm" maxlength="10" oninput="onlyNumbers(this)" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Staff Split Section -->
+                <div id="secStaffSplit" class="section-hidden border p-3 mb-3 bg-light">
+                    <div class="row mb-2 align-items-center">
+                        <label class="col-md-3 form-label-right">Employee Code :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtEmpCode" class="form-control form-control-sm" maxlength="7"
+                                   oninput="onlyNumbers(this)" onchange="getEmployeeName()" />
+                        </div>
+                        <div class="col-md-6">
+                            <span id="lblEmpName" class="fw-bold" style="color: #400000;"></span>
+                        </div>
+                    </div>
+
+                    <div class="row mb-2 align-items-center">
+                        <label class="col-md-3 form-label-right">Amount :</label>
+                        <div class="col-md-3">
+                            <input type="text" id="txtStaffAmt" class="form-control form-control-sm" maxlength="10" oninput="onlyNumbers(this)" />
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-sm btn-secondary px-4" onclick="addEmployee()">ADD</button>
+                        </div>
+                    </div>
+
+                    <div id="secEmpTable" class="mt-3 section-hidden">
+                        <table class="table-custom" id="tblEmpDtl">
+                            <thead>
+                                <tr>
+                                    <th style="width: 20%;">EMP CODE</th>
+                                    <th style="width: 45%;">EMP NAME</th>
+                                    <th style="width: 20%;">AMOUNT</th>
+                                    <th style="width: 15%;">ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Legal Department Radio -->
+                <div class="row mb-4 align-items-center">
+                    <label class="col-md-5 form-label-right">Whether Rent Move to Legal Department :</label>
+                    <div class="col-md-7">
+                        <div class="form-check form-check-inline me-4">
+                            <input class="form-check-input" type="radio" name="radLegalYN" id="radLegalYes" value="1" />
+                            <label class="form-check-label" for="radLegalYes">Yes</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="radLegalYN" id="radLegalNo" value="0" checked />
+                            <label class="form-check-label" for="radLegalNo">No</label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="text-center">
+                    <button type="button" class="btn btn-sm btn-primary px-4 me-3" onclick="confirmWriteOff()">CONFIRM</button>
+                    <button type="button" class="btn btn-sm btn-secondary px-4" onclick="window.history.back()">EXIT</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const pageRoot = '@ViewData["root"]';
+        const rawEmpCode = '@ViewData["EmpCode"]';
+        const firmId = '@ViewData["FirmID"]';
+        const userId = rawEmpCode ? rawEmpCode.split('!')[0] : '';
+
+        var empList = [];
+        var currentEmpName = '';
+
+        function safeJsonParse(res) {
+            if (!res) return [];
+            if (typeof res !== "string") return res;
+            if (res.trim() === "") return [];
+            try {
+                return JSON.parse(res);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function postApiUrl() {
+            return window.location.hostname === "localhost"
+                ? "/Others/postAPIData"
+                : "/" + pageRoot + "/Others/postAPIData";
+        }
+
+        function onlyNumbers(el) {
+            el.value = el.value.replace(/[^0-9]/g, '');
+        }
+
+        $(document).ready(function () {
+            $('#cmbBranch').select2({ width: '100%' });
+            $('#cmbFlat').select2({ width: '100%' });
+
+            checkAccessAndLoadBranches();
+        });
+
+        function checkAccessAndLoadBranches() {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_CHECK_ACCESS^" + userId + "^1" },
+                success: function (res) {
+                    var data = safeJsonParse(res);
+                    var cnt = data.length > 0 ? (data[0].CNT || data[0].cnt || 0) : 0;
+                    if (cnt == 0) {
+                        Swal.fire("Unauthorized", "You do not have permission to access this page.", "error").then(() => {
+                            window.history.back();
+                        });
+                        return;
+                    }
+                    loadBranches();
+                }
+            });
+        }
+
+        function loadBranches() {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_BRANCHES^" + firmId + "^1" },
+                success: function (res) {
+                    var data = safeJsonParse(res);
+                    var $cmb = $('#cmbBranch');
+                    $cmb.empty().append('<option value="-1">--- SELECT ---</option>');
+                    data.forEach(function (row) {
+                        var val = row.BRANCH_ID || row.branch_id;
+                        var text = row.BRANCH_NAME || row.branch_name;
+                        $cmb.append('<option value="' + val + '">' + text + '</option>');
+                    });
+                }
+            });
+        }
+
+        function onRentTypeChange() {
+            var rentType = $('#cmbRentType').val();
+            var branchId = $('#cmbBranch').val();
+
+            resetFlatDropdownAndDetails();
+
+            if (rentType !== "-1" && branchId !== "-1") {
+                loadFlats(branchId, rentType);
+            }
+        }
+
+        function onBranchChange() {
+            var rentType = $('#cmbRentType').val();
+            var branchId = $('#cmbBranch').val();
+
+            resetFlatDropdownAndDetails();
+
+            if (rentType === "-1") {
+                Swal.fire("Warning", "Select Rent Type !!", "warning");
+                return;
+            }
+            if (branchId === "-1") {
+                return;
+            }
+
+            loadFlats(branchId, rentType);
+        }
+
+        function resetFlatDropdownAndDetails() {
+            resetFlatDetails();
+            $('#rowFlat').hide();
+            $('#cmbFlat').empty().append('<option value="-1">--- SELECT FLAT NAME ---</option>');
+        }
+
+        function loadFlats(branchId, rentType) {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_FLATS^" + branchId + "~" + firmId + "~" + rentType + "^1" },
+                success: function (res) {
+                    var data = safeJsonParse(res);
+                    if (data.length === 0) {
+                        Swal.fire("Info", "No Flats found under this branch.", "info");
+                        return;
+                    }
+                    var $cmb = $('#cmbFlat');
+                    $cmb.empty().append('<option value="-1">--- SELECT FLAT NAME ---</option>');
+                    data.forEach(function (row) {
+                        var val = row.FLAT_NO || row.flat_no;
+                        var text = row.FLAT_NAME || row.flat_name;
+                        $cmb.append('<option value="' + val + '">' + text + '</option>');
+                    });
+                    $('#rowFlat').show();
+                }
+            });
+        }
+
+        function getFlatDetails() {
+            var flatNo = $('#cmbFlat').val();
+            resetFlatDetails();
+            if (!flatNo || flatNo === "-1") return;
+
+            var reqFlat = $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_FLAT_DTL^" + flatNo + "^1" }
+            });
+
+            var reqRent = $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_RENT_DTL^" + flatNo + "^1" }
+            });
+
+            $.when(reqFlat, reqRent).done(function (resFlat, resRent) {
+                var flatData = safeJsonParse(resFlat[0]);
+                var rentData = safeJsonParse(resRent[0]);
+
+                if (flatData.length === 0) {
+                    Swal.fire("Warning", "No details found for this flat.", "warning");
+                    return;
+                }
+
+                var f = flatData[0];
+                $('#txtFlatNo').val(f.FLAT_NO || f.flat_no);
+                $('#txtCategory').val(f.RENT_CATEGORY_NAME || f.rent_category_name);
+                $('#txtAdvance').val(f.ADVANCE_AMT || f.advance_amt || 0);
+                $('#txtReversed').val(f.REVERSED_AMT || f.reversed_amt || 0);
+
+                var $tbody = $('#tblRentDtl tbody');
+                $tbody.empty();
+                if (rentData.length > 0) {
+                    rentData.forEach(function (r) {
+                        $tbody.append(
+                            '<tr>' +
+                            '<td class="text-center">' + (r.RENT_ID || r.rent_id) + '</td>' +
+                            '<td class="text-start">' + (r.NAME || r.name) + '</td>' +
+                            '<td class="text-end">' + (r.ADVANCE_AMOUNT || r.advance_amount) + '</td>' +
+                            '</tr>'
+                        );
+                    });
+                    $('#secRentDtl').show();
+                } else {
+                    Swal.fire("Warning", "No Rent Added.", "warning");
+                }
+
+                $('#secFlatDetails').show();
+            });
+        }
+
+        function viewReversedDtl() {
+            var flatNo = $('#cmbFlat').val();
+            if (!flatNo || flatNo === "-1") {
+                Swal.fire("Warning", "Select Flat.", "warning");
+                return;
+            }
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_REVERSED^" + flatNo + "^1" },
+                success: function (res) {
+                    var data = safeJsonParse(res);
+                    var $tbody = $('#tblReversedDtl tbody');
+                    $tbody.empty();
+
+                    if (data.length === 0) {
+                        $('#secReversedDtl').hide();
+                        Swal.fire("Info", "No Advance Reversed in this Flat.", "info");
+                        return;
+                    }
+
+                    var total = 0;
+                    data.forEach(function (r) {
+                        var amt = parseFloat(r.AMOUNT || r.amount) || 0;
+                        total += Math.abs(amt);
+                        $tbody.append(
+                            '<tr>' +
+                            '<td class="text-center">' + (r.FLAT_NO || r.flat_no) + '</td>' +
+                            '<td class="text-end">' + amt + '</td>' +
+                            '<td class="text-center">' + (r.ENTER_DT || r.enter_dt) + '</td>' +
+                            '<td class="text-center">' + (r.STATUS || r.status) + '</td>' +
+                            '</tr>'
+                        );
+                    });
+
+                    $tbody.append(
+                        '<tr class="table-total-row">' +
+                        '<td class="text-center">TOTAL</td>' +
+                        '<td class="text-end">' + total + '</td>' +
+                        '<td></td><td></td>' +
+                        '</tr>'
+                    );
+
+                    $('#secReversedDtl').show();
+                }
+            });
+        }
+
+        function onWriteOffAmountChange() {
+            var val = parseFloat($('#txtRefAmt').val()) || 0;
+            if (val > 0) {
+                $('#secAccountSplit').show();
+            } else {
+                $('#secAccountSplit').hide();
+                $('#secStaffSplit').hide();
+            }
+        }
+
+        function onStaffAccChange() {
+            var val = parseFloat($('#txtStaffAcc').val()) || 0;
+            if (val > 0) {
+                $('#secStaffSplit').show();
+            } else {
+                $('#secStaffSplit').hide();
+                empList = [];
+                renderEmpTable();
+            }
+        }
+
+        function getEmployeeName() {
+            var empCode = $('#txtEmpCode').val().trim();
+            currentEmpName = '';
+            $('#lblEmpName').text('');
+
+            if (!empCode) return;
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "RENT_ADV_WO_GET_EMP^" + empCode + "~" + firmId + "^1" },
+                success: function (res) {
+                    var data = safeJsonParse(res);
+                    if (data.length > 0) {
+                        currentEmpName = data[0].EMP_NAME || data[0].emp_name || '';
+                        $('#lblEmpName').text(currentEmpName);
+                    } else {
+                        Swal.fire("Warning", "Enter Correct Employee Code.", "warning");
+                    }
+                }
+            });
+        }
+
+        function addEmployee() {
+            var empCode = $('#txtEmpCode').val().trim();
+            var amt = parseFloat($('#txtStaffAmt').val()) || 0;
+            var staffAcc = parseFloat($('#txtStaffAcc').val()) || 0;
+
+            if (!empCode || !currentEmpName) {
+                Swal.fire("Warning", "Enter a valid Employee Code.", "warning");
+                return;
+            }
+            if (amt <= 0) {
+                Swal.fire("Warning", "Enter valid Staff Amount.", "warning");
+                return;
+            }
+            if (empList.some(e => e.code === empCode)) {
+                Swal.fire("Warning", "Employee already added.", "warning");
+                return;
+            }
+
+            var currentTotal = empList.reduce((sum, e) => sum + e.amt, 0);
+            if (currentTotal + amt > staffAcc) {
+                Swal.fire("Warning", "Check Staff Amount. Total exceeds Staff Account.", "warning");
+                return;
+            }
+
+            empList.push({ code: empCode, name: currentEmpName, amt: amt });
+            renderEmpTable();
+
+            $('#txtEmpCode').val('');
+            $('#txtStaffAmt').val('');
+            $('#lblEmpName').text('');
+            currentEmpName = '';
+        }
+
+        function deleteEmp(index) {
+            empList.splice(index, 1);
+            renderEmpTable();
+        }
+
+        function renderEmpTable() {
+            var $tbody = $('#tblEmpDtl tbody');
+            $tbody.empty();
+
+            if (empList.length === 0) {
+                $('#secEmpTable').hide();
+                return;
+            }
+
+            var total = 0;
+            empList.forEach(function (e, idx) {
+                total += e.amt;
+                $tbody.append(
+                    '<tr>' +
+                    '<td class="text-center">' + e.code + '</td>' +
+                    '<td class="text-start">' + e.name + '</td>' +
+                    '<td class="text-end">' + e.amt + '</td>' +
+                    '<td class="text-center"><a href="javascript:void(0)" class="text-danger" onclick="deleteEmp(' + idx + ')">Delete</a></td>' +
+                    '</tr>'
+                );
+            });
+
+            $tbody.append(
+                '<tr class="table-total-row">' +
+                '<td class="text-center">TOTAL</td><td></td>' +
+                '<td class="text-end">' + total + '</td><td></td>' +
+                '</tr>'
+            );
+
+            $('#secEmpTable').show();
+        }
+
+        function confirmWriteOff() {
+            var rentType = $('#cmbRentType').val();
+            var branchId = $('#cmbBranch').val();
+            var flatNo = $('#cmbFlat').val();
+
+            if (rentType === "-1") { Swal.fire("Warning", "Select Rent Type.", "warning"); return; }
+            if (branchId === "-1") { Swal.fire("Warning", "Select Branch.", "warning"); return; }
+            if (flatNo === "-1") { Swal.fire("Warning", "Select Flat.", "warning"); return; }
+
+            var advPaid = Math.abs(parseFloat($('#txtAdvance').val()) || 0);
+            var reversed = Math.abs(parseFloat($('#txtReversed').val()) || 0);
+            var writeOff = Math.abs(parseFloat($('#txtRefAmt').val()) || 0);
+
+            var rentAcc = 0, repMain = 0, water = 0, staffAcc = 0, bad = 0;
+            var empCodePayload = "0";
+
+            if (writeOff > 0) {
+                if (writeOff > (advPaid - reversed)) {
+                    Swal.fire("Warning", "Please Check Write Off Amount.", "warning");
+                    return;
+                }
+
+                rentAcc = Math.abs(parseFloat($('#txtRentAcc').val()) || 0);
+                repMain = Math.abs(parseFloat($('#txtRepMain').val()) || 0);
+                water = Math.abs(parseFloat($('#txtWater').val()) || 0);
+                staffAcc = Math.abs(parseFloat($('#txtStaffAcc').val()) || 0);
+                bad = Math.abs(parseFloat($('#txtBad').val()) || 0);
+
+                if (staffAcc > 0) {
+                    var staffTotal = empList.reduce((sum, e) => sum + e.amt, 0);
+                    if (staffAcc !== staffTotal) {
+                        Swal.fire("Warning", "Check Adjusted Amount From Staff.", "warning");
+                        return;
+                    }
+                    empCodePayload = empList.map(e => e.code + "®" + e.name + "®" + e.amt).join("¶") + "¶";
+                }
+
+                var total = rentAcc + repMain + water + staffAcc + bad;
+                if (total <= 0) {
+                    Swal.fire("Warning", "Enter Adjusted Amount.", "warning");
+                    return;
+                }
+                if (writeOff !== total) {
+                    Swal.fire("Warning", "Check Adjusted Amount.", "warning");
+                    return;
+                }
+            }
+
+            var isLegal = $("input[name='radLegalYN']:checked").val() || "0";
+            var isWriteOff = $('#ckbWriteOff').is(':checked') ? "1" : "0";
+
+            Swal.fire({
+                title: "Confirm",
+                text: "Are the details OK? Do you want to confirm?",
+                icon: "question",
+                showCancelButton: true,
+                confirmButtonText: "Yes, Confirm"
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                var payload = [
+                    flatNo, rentType, branchId, firmId, writeOff,
+                    rentAcc, repMain, water, staffAcc, empCodePayload,
+                    userId, advPaid, reversed, isLegal, isWriteOff, bad
+                ].join("~");
+
+                $.ajax({
+                    type: "POST",
+                    url: postApiUrl(),
+                    data: { datas: "RENT_ADV_WO_CONFIRM^" + payload + "^1" },
+                    success: function (res) {
+                        var data = safeJsonParse(res);
+                        var msg = (data.length > 0 && (data[0].MESSAGE || data[0].message))
+                            ? (data[0].MESSAGE || data[0].message)
+                            : "Operation completed.";
+
+                        Swal.fire("Rent Advance Write Off", msg, "info").then(() => {
+                            window.location.reload();
+                        });
+                    },
+                    error: function () {
+                        Swal.fire("Error", "Server error occurred while confirming.", "error");
+                    }
+                });
+            });
+        }
+
+        function resetFlatDetails() {
+            $('#secFlatDetails').hide();
+            $('#secRentDtl').hide();
+            $('#secReversedDtl').hide();
+            $('#secAccountSplit').hide();
+            $('#secStaffSplit').hide();
+            $('#secEmpTable').hide();
+
+            $('#txtFlatNo, #txtCategory, #txtAdvance, #txtReversed, #txtRefAmt, #txtRentAcc, #txtRepMain, #txtWater, #txtStaffAcc, #txtBad, #txtEmpCode, #txtStaffAmt').val('');
+            $('#lblEmpName').text('');
+            $('#ckbWriteOff').prop('checked', false);
+            $('#radLegalNo').prop('checked', true);
+            empList = [];
+            currentEmpName = '';
+        }
+    </script>
+</body>
+</html>
