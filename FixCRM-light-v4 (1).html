@@ -1,1 +1,1028 @@
 
+import 'dart:math' as math;
+
+import 'package:data_table_2/data_table_2.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_button.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
+import '../controller/customer_payment_history_controller.dart';
+
+class CustomerPaymentHistoryPage extends StatelessWidget {
+  const CustomerPaymentHistoryPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
+
+    return ChangeNotifierProvider(
+      create: (_) => CustomerPaymentHistoryController()..loadInitialData(),
+      child: Consumer<CustomerPaymentHistoryController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
+          }
+
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'CUSTOMER PAYMENT HISTORY'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor.withValues(
+                                  alpha: 0.7,
+                                ),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildMainCard(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainCard(
+    BuildContext context,
+    CustomerPaymentHistoryController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    return Container(
+      width: isTablet ? size.width * 0.85 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'CUSTOMER PAYMENT HISTORY',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildFilterSection(context, provider, isTablet),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CustomButton(
+                        text: 'Generate',
+                        txtColor: Colors.white,
+                        btnColor: AppColor.drawerColor,
+                        borderRadious: 8,
+                        width: isTablet ? 120 : 100,
+                        height: 34,
+                        onPressed: provider.generateReport,
+                      ),
+                      const SizedBox(width: 12),
+                      CustomButton(
+                        text: 'Reset',
+                        txtColor: Colors.white,
+                        btnColor: const Color(0xFF33475C),
+                        borderRadious: 8,
+                        width: isTablet ? 120 : 100,
+                        height: 34,
+                        onPressed: provider.resetFilters,
+                      ),
+                      const SizedBox(width: 12),
+                      CustomButton(
+                        text: 'Exit',
+                        txtColor: Colors.white,
+                        btnColor: AppColor.errorTxt,
+                        borderRadious: 8,
+                        width: isTablet ? 120 : 100,
+                        height: 34,
+                        onPressed: () => context.pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(color: AppColor.dividerColor, thickness: 1),
+                  const SizedBox(height: 10),
+                  _buildReportSection(provider),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 15),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterSection(
+    BuildContext context,
+    CustomerPaymentHistoryController provider,
+    bool isTablet,
+  ) {
+    final double fieldWidth = isTablet ? 250 : double.infinity;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 14,
+        children: [
+          SizedBox(
+            width: fieldWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const CustomText(
+                  text: 'Account Number *',
+                  fontSize: 12,
+                  fontFamily: 'poppinsSemiBold',
+                  color: Color(0xFF1D334A),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 38,
+                  child: TextField(
+                    controller: provider.accountNumberController,
+                    onChanged: (_) => provider.onAccountNumberChanged(),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => provider.generateReport(),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontFamily: 'poppinsRegular',
+                      color: Colors.black,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Enter account number',
+                      hintStyle: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black45,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.account_balance_outlined,
+                        size: 16,
+                        color: Color(0xFF33475C),
+                      ),
+                      suffixIcon:
+                          provider.accountNumberController.text.isNotEmpty
+                          ? IconButton(
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(
+                                Icons.close,
+                                size: 16,
+                                color: Colors.black54,
+                              ),
+                              onPressed: provider.clearAccountNumber,
+                            )
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(5),
+                        borderSide: const BorderSide(
+                          color: AppColor.dividerColor,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(5),
+                        borderSide: const BorderSide(
+                          color: AppColor.dividerColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: fieldWidth,
+            child: _buildDateField(
+              label: 'From Date *',
+              value: provider.formattedFromDate,
+              onTap: () => provider.pickFromDate(context),
+            ),
+          ),
+          SizedBox(
+            width: fieldWidth,
+            child: _buildDateField(
+              label: 'To Date *',
+              value: provider.formattedToDate,
+              onTap: () => provider.pickToDate(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDateField({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomText(
+          text: label,
+          fontSize: 12,
+          fontFamily: 'poppinsSemiBold',
+          color: const Color(0xFF1D334A),
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(5),
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: AppColor.dividerColor),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontFamily: 'poppinsRegular',
+                    color: Colors.black,
+                  ),
+                ),
+                const Icon(
+                  Icons.calendar_month,
+                  size: 16,
+                  color: Colors.brown,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReportSection(CustomerPaymentHistoryController provider) {
+    if (!provider.hasGenerated) {
+      return Container(
+        width: double.infinity,
+        height: 150,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppColor.dividerColor),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Center(
+          child: CustomText(
+            text:
+                'Enter account number, verify date range, and click Generate to view report',
+            fontSize: 12,
+            fontFamily: 'poppinsRegular',
+            color: Colors.black54,
+          ),
+        ),
+      );
+    }
+
+    if (provider.reportData.isEmpty) {
+      return Container(
+        width: double.infinity,
+        height: 150,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppColor.dividerColor),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Center(
+          child: CustomText(
+            text: 'No payment history records found for the selected criteria',
+            fontSize: 12,
+            fontFamily: 'poppinsRegular',
+            color: Colors.black54,
+          ),
+        ),
+      );
+    }
+
+    final double calculatedMinWidth = math.max(
+      750.0,
+      80.0 + (provider.tableHeaders.length * 150.0),
+    );
+
+    final dataSource = _CustomerHistoryDataSource(
+      rows: provider.filteredReportData,
+      headers: provider.tableHeaders,
+    );
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                CustomText(
+                  text:
+                      'Showing ${provider.filteredReportData.length} of ${provider.reportData.length} records',
+                  fontSize: 12,
+                  fontFamily: 'poppinsSemiBold',
+                  color: const Color(0xFF1D334A),
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      width: 250,
+                      height: 34,
+                      child: TextField(
+                        controller: provider.searchController,
+                        onChanged: provider.onSearchChanged,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontFamily: 'poppinsRegular',
+                          color: Colors.black,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search in report...',
+                          hintStyle: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.black45,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            size: 16,
+                            color: Color(0xFF33475C),
+                          ),
+                          suffixIcon: provider.searchController.text.isNotEmpty
+                              ? IconButton(
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(
+                                    Icons.close,
+                                    size: 16,
+                                    color: Colors.black54,
+                                  ),
+                                  onPressed: provider.clearSearch,
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: const BorderSide(
+                              color: AppColor.dividerColor,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(5),
+                            borderSide: const BorderSide(
+                              color: AppColor.dividerColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    CustomButton(
+                      text: 'Export Excel',
+                      txtColor: Colors.white,
+                      btnColor: const Color(0xFF1D6F42),
+                      borderRadious: 6,
+                      width: 120,
+                      height: 34,
+                      onPressed: provider.exportToExcel,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColor.dividerColor),
+          if (provider.filteredReportData.isEmpty)
+            const SizedBox(
+              height: 150,
+              child: Center(
+                child: CustomText(
+                  text: 'No matching records found',
+                  fontSize: 12,
+                  fontFamily: 'poppinsRegular',
+                  color: Colors.black54,
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 460,
+              child: PaginatedDataTable2(
+                key: ValueKey(
+                  '${provider.reportVersion}_${provider.searchController.text}',
+                ),
+                columnSpacing: 16,
+                horizontalMargin: 12,
+                minWidth: calculatedMinWidth,
+                rowsPerPage: provider.rowsPerPage,
+                availableRowsPerPage: const [10, 25, 50, 100],
+                onRowsPerPageChanged: (val) {
+                  if (val != null) provider.updateRowsPage(data: val);
+                },
+                showCheckboxColumn: false,
+                headingRowColor: WidgetStateProperty.resolveWith(
+                  (_) => const Color(0xFF33475C),
+                ),
+                headingTextStyle: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontFamily: 'poppinsSemiBold',
+                ),
+                dataTextStyle: const TextStyle(
+                  color: Colors.black,
+                  fontSize: 11,
+                  fontFamily: 'poppinsRegular',
+                ),
+                border: TableBorder.all(color: AppColor.dividerColor),
+                columns: provider.tableHeaders
+                    .map(
+                      (header) => DataColumn2(
+                        size: ColumnSize.M,
+                        label: Text(provider.formatHeaderLabel(header)),
+                      ),
+                    )
+                    .toList(),
+                source: dataSource,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomerHistoryDataSource extends DataTableSource {
+  final List> rows;
+  final List<String> headers;
+
+  _CustomerHistoryDataSource({required this.rows, required this.headers});
+
+  @override
+  DataRow? getRow(int index) {
+    if (index >= rows.length) return null;
+    final row = rows[index];
+
+    return DataRow2(
+      cells: headers
+          .map((header) => DataCell(Text(row[header]?.toString() ?? '')))
+          .toList(),
+    );
+  }
+
+  @override
+  bool get isRowCountApproximate => false;
+
+  @override
+  int get rowCount => rows.length;
+
+  @override
+  int get selectedRowCount => 0;
+}
+
+
+import 'package:excel_plus/excel_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/customer_payment_history_repo.dart';
+
+class CustomerPaymentHistoryController extends ChangeNotifier {
+  final CustomerPaymentHistoryRepo _api = CustomerPaymentHistoryRepo();
+  final DateFormat _dateFormatter = DateFormat('dd-MMM-yyyy');
+
+  final TextEditingController accountNumberController = TextEditingController();
+  final TextEditingController searchController = TextEditingController();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool hasAccess = false;
+  bool hasGenerated = false;
+  bool _isDisposed = false;
+
+  int _rowsPerPage = 10;
+  int get rowsPerPage => _rowsPerPage;
+
+  late DateTime fromDate;
+  late DateTime toDate;
+
+  List> reportData = [];
+  List> filteredReportData = [];
+  List<String> tableHeaders = [];
+  int reportVersion = 0;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  CustomerPaymentHistoryController() {
+    _setDefaultDates();
+  }
+
+  String get formattedFromDate => _dateFormatter.format(fromDate).toUpperCase();
+  String get formattedToDate => _dateFormatter.format(toDate).toUpperCase();
+
+  void _setDefaultDates() {
+    final now = DateTime.now();
+    toDate = DateTime(now.year, now.month, now.day);
+    fromDate = toDate.subtract(const Duration(days: 5));
+  }
+
+  void updateRowsPage({required int data}) {
+    if (_rowsPerPage == data) return;
+    _rowsPerPage = data;
+    _safeNotify();
+  }
+
+  void onAccountNumberChanged() {
+    _safeNotify();
+  }
+
+  void clearAccountNumber() {
+    accountNumberController.clear();
+    _safeNotify();
+  }
+
+  Future<void> pickFromDate(BuildContext context) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: fromDate.isAfter(today) ? today : fromDate,
+      firstDate: DateTime(2000),
+      lastDate: today,
+    );
+
+    if (picked == null) return;
+
+    fromDate = DateTime(picked.year, picked.month, picked.day);
+    if (toDate.isBefore(fromDate)) {
+      toDate = fromDate;
+    }
+    _safeNotify();
+  }
+
+  Future<void> pickToDate(BuildContext context) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: toDate.isBefore(fromDate) ? fromDate : toDate,
+      firstDate: fromDate,
+      lastDate: today,
+    );
+
+    if (picked == null) return;
+
+    toDate = DateTime(picked.year, picked.month, picked.day);
+    _safeNotify();
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    clearAlert();
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString().trim()) == 0) {
+          hasAccess = false;
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+
+      hasAccess = true;
+    } catch (e) {
+      hasAccess = false;
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> generateReport() async {
+    if (isLoading || !hasAccess) return;
+
+    final accountNo = accountNumberController.text
+        .replaceAll('~', ' ')
+        .replaceAll('*', ' ')
+        .trim();
+
+    if (accountNo.isEmpty) {
+      CustomToast.showCustomErrorToast(
+        message: "Please enter account number",
+      );
+      return;
+    }
+
+    if (toDate.isBefore(fromDate)) {
+      CustomToast.showCustomErrorToast(
+        message: "To Date cannot be earlier than From Date",
+      );
+      return;
+    }
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final pageValue = "$accountNo~$formattedFromDate~$formattedToDate";
+      final response = await _api.fetchCustomerPaymentHistory(
+        pageValue: pageValue,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      hasGenerated = true;
+      searchController.clear();
+
+      if (response is Map && response['status'] == 200) {
+        final rows = _extractMapList(response);
+        reportData = rows;
+        filteredReportData = List>.from(rows);
+        tableHeaders = rows.isNotEmpty ? rows.first.keys.toList() : [];
+        reportVersion++;
+
+        if (rows.isEmpty) {
+          CustomToast.showCustomErrorToast(
+            message: "No payment history found for this account",
+          );
+        } else {
+          CustomToast.showCustomToast(
+            message: "Loaded ${rows.length} payment history records",
+          );
+        }
+      } else {
+        reportData = [];
+        filteredReportData = [];
+        tableHeaders = [];
+        alertMessage = "Failed to fetch customer payment history.";
+      }
+    } catch (e) {
+      reportData = [];
+      filteredReportData = [];
+      tableHeaders = [];
+      CustomToast.showCustomErrorToast(
+        message: "Unexpected error while loading report",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  void onSearchChanged(String query) {
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) {
+      filteredReportData = List>.from(reportData);
+    } else {
+      filteredReportData = reportData.where((row) {
+        return row.values.any(
+          (val) => (val?.toString().toLowerCase() ?? '').contains(trimmed),
+        );
+      }).toList();
+    }
+    _safeNotify();
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    filteredReportData = List>.from(reportData);
+    _safeNotify();
+  }
+
+  void resetFilters() {
+    accountNumberController.clear();
+    searchController.clear();
+    _setDefaultDates();
+    hasGenerated = false;
+    reportData = [];
+    filteredReportData = [];
+    tableHeaders = [];
+    reportVersion++;
+    _safeNotify();
+  }
+
+  void exportToExcel() {
+    if (filteredReportData.isEmpty || tableHeaders.isEmpty) {
+      CustomToast.showCustomErrorToast(message: "No data available to export");
+      return;
+    }
+
+    try {
+      final excel = Excel.createExcel();
+      final defaultSheet = excel.getDefaultSheet();
+      const sheetName = 'Customer_Payment_History';
+      if (defaultSheet != null && defaultSheet != sheetName) {
+        excel.rename(defaultSheet, sheetName);
+      }
+
+      final sheet = excel[sheetName];
+      sheet.appendRow(
+        tableHeaders.map((h) => TextCellValue(formatHeaderLabel(h))).toList(),
+      );
+
+      for (final row in filteredReportData) {
+        sheet.appendRow(
+          tableHeaders.map((h) {
+            final value = row[h];
+            if (value == null) return TextCellValue('');
+            if (value is int) return IntCellValue(value);
+            if (value is double) return DoubleCellValue(value);
+            return TextCellValue(value.toString());
+          }).toList(),
+        );
+      }
+
+      final timestamp = DateFormat('ddMMyyyy_HHmmss').format(DateTime.now());
+      excel.save(fileName: 'Customer_Payment_History_$timestamp.xlsx');
+
+      CustomToast.showCustomToast(
+        message: "Exported ${filteredReportData.length} rows to Excel",
+      );
+    } catch (e) {
+      CustomToast.showCustomErrorToast(message: "Failed to export Excel file");
+    }
+  }
+
+  String formatHeaderLabel(String key) {
+    return key.replaceAll('_', ' ').toUpperCase();
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  List> _extractMapList(dynamic res) {
+    final result = _extractResultList(res);
+    if (result == null) return [];
+
+    return result
+        .whereType()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    accountNumberController.dispose();
+    searchController.dispose();
+    super.dispose();
+  }
+}
+
+
+
+          import '../../../../../../../../core/helpers/cache_helper/app_cache_helper.dart';
+import '../../../../../../../../core/helpers/encryption/app_encryption_helper.dart';
+import '../../../../../../../../core/helpers/encryption/encryption_value.dart';
+import '../../../../../../../../core/helpers/network/api_endpoints.dart';
+import '../../../../../../../../core/helpers/network/network_api_services.dart';
+
+class CustomerPaymentHistoryRepo {
+  final NetworkApiServices _apiService = NetworkApiServices();
+  final AppCacheHelper _appCacheHelper = AppCacheHelper();
+  final AppEncryptionHelper _appDecryptHelper = AppEncryptionHelper();
+
+  Future<String> _getToken() async {
+    final token = await _appCacheHelper.getData("token");
+    return token?.toString() ?? '';
+  }
+
+  Future<String> _getDecryptedEmpId() async {
+    final encrptEmpId = await _appCacheHelper.getData("empCode");
+    if (encrptEmpId == null || encrptEmpId.toString().isEmpty) {
+      return '';
+    }
+    return _appDecryptHelper.decryptData(
+      data: encrptEmpId.toString(),
+      baseKey: EncryptionValue.keyAsString,
+      ivKey: EncryptionValue.ivAsString,
+    );
+  }
+
+  Future<dynamic> checkAccess() async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+    const String pFlag = "CUSTPAYHIST_ACCESS";
+    final String pPageval = empId;
+    const String pParaval = "1";
+
+    return await _apiService.getApi(
+      "${ApiEndPoints.baseUrlGet}$pFlag/$pPageval/$pParaval",
+      token: token,
+    );
+  }
+
+  Future<dynamic> fetchCustomerPaymentHistory({
+    required String pageValue,
+  }) async {
+    final token = await _getToken();
+    final empId = await _getDecryptedEmpId();
+
+    final Map<String, dynamic> body = {
+      "p_flag": "CUSTPAYHIST_REPORT",
+      "p_pageval": pageValue,
+      "p_paraval": empId,
+    };
+
+    return await _apiService.postApi(
+      body,
+      ApiEndPoints.baseUrlPost,
+      token: token,
+    );
+  }
+}
+      
+    
