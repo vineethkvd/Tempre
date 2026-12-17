@@ -1,1 +1,317 @@
 
+using System;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+
+namespace ICICI_DC_WebApi.Extensions
+{
+    public class CorsMiddleWare
+    {
+        private readonly RequestDelegate _next;
+        private readonly IWebHostEnvironment _env;
+
+        public CorsMiddleWare(RequestDelegate next, IWebHostEnvironment env)
+        {
+            _next = next;
+            _env = env;
+        }
+
+        public async Task Invoke(HttpContext context)
+        {
+            if (_env.IsDevelopment() && context.Request.Path.StartsWithSegments("/swagger"))
+            {
+                await _next(context);
+                return;
+            }
+
+            var nonceBytes = new byte[16];
+            RandomNumberGenerator.Fill(nonceBytes);
+            var nonce = Convert.ToBase64String(nonceBytes);
+            context.Items["CspNonce"] = nonce;
+
+            context.Response.OnStarting(() =>
+            {
+                var headers = context.Response.Headers;
+
+                headers.Remove("X-Powered-By");
+
+                if (!_env.IsDevelopment())
+                {
+                    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
+                }
+
+                headers["X-Frame-Options"] = "DENY";
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()";
+                headers["Cross-Origin-Embedder-Policy"] = "require-corp";
+                headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                headers["Cross-Origin-Opener-Policy"] = "same-origin";
+
+                var isHtml = context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true;
+
+                headers["Content-Security-Policy"] = isHtml
+                    ? $"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';"
+                    : "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';";
+
+                return Task.CompletedTask;
+            });
+
+            await _next(context);
+        }
+    }
+}
+
+
+using Business.Contracts;
+using Business.Helpers;
+using Business.Services;
+using DataAccess.Context;
+using DataAccess.Dto;
+using DataAccess.Dto.Request;
+using DataAccess.Dto.Response;
+using DataAccess.Entities;
+using DataAccess.Repository;
+using DotNetEnv;
+using FluentValidation;
+using ICICI_DC_WebApi.Extensions;
+using ICICI_DC_WebApi.Validators;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using NLog.Extensions.Logging;
+using System.Text;
+using System.Threading.RateLimiting;
+
+var envFilePath = Path.Combine(Directory.GetCurrentDirectory(), ".env");
+if (!File.Exists(envFilePath))
+{
+    envFilePath = Path.Combine(AppContext.BaseDirectory, ".env");
+}
+if (File.Exists(envFilePath))
+{
+    Env.Load(envFilePath);
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+});
+
+var logPath = Path.Combine(Directory.GetCurrentDirectory(), "Logs");
+NLog.GlobalDiagnosticsContext.Set("LogDirectory", logPath);
+builder.Logging.AddNLog(logPath).SetMinimumLevel(LogLevel.Trace);
+
+var permitLimit = builder.Configuration.GetValue<int>("RateLimitSettings:PermitLimit", 200);
+var windowMinutes = builder.Configuration.GetValue<int>("RateLimitSettings:WindowMinutes", 1);
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("FixedPolicy", httpContext =>
+    {
+        var walletId = httpContext.User?.Claims?.FirstOrDefault(c => c.Type == "WalletId")?.Value;
+        var ipAddress = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+
+        if (string.IsNullOrEmpty(ipAddress))
+        {
+            ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        }
+
+        var partitionKey = !string.IsNullOrEmpty(walletId) ? walletId :
+                           !string.IsNullOrEmpty(ipAddress) ? ipAddress :
+                           "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: partitionKey,
+            factory: partition => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(windowMinutes),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "ICICIDC WebApi",
+        Version = "v1"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Description = "Standard Authorization header using the Bearer scheme (\"bearer {token}\")",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+builder.Services.AddTransient<DapperContext>();
+builder.Services.AddTransient<ILoggerService, LoggerService>();
+builder.Services.AddTransient<ResDto>();
+builder.Services.AddTransient<IciciDcRepo>();
+
+var projectRootDirectory = Directory.GetCurrentDirectory();
+
+builder.Services.AddTransient<IServiceWrapper, ServiceWrapper>(provider =>
+    new ServiceWrapper(
+        provider.GetRequiredService<IciciDcRepo>(),
+        provider.GetRequiredService<DtoWrapper>(),
+        provider.GetRequiredService<ILoggerService>(),
+        provider.GetRequiredService<IConfiguration>(),
+        provider.GetRequiredService<CommonValidationHelper>(),
+        provider.GetRequiredService<CryptoHelper>(),
+        provider.GetRequiredService<IHttpClientFactory>(),
+        projectRootDirectory
+    )
+);
+
+builder.Services.AddTransient<IIciciDcService, IciciDcService>(provider =>
+    new IciciDcService(
+        provider.GetRequiredService<IciciDcRepo>(),
+        provider.GetRequiredService<IConfiguration>(),
+        provider.GetRequiredService<CryptoHelper>(),
+        provider.GetRequiredService<IHttpClientFactory>(),
+        projectRootDirectory
+    )
+);
+
+builder.Services.AddTransient<HelperWrapper>();
+builder.Services.AddTransient<DtoWrapper>();
+builder.Services.AddTransient<ErrorResponse>();
+builder.Services.AddTransient<IJwtUtils, JwtUtils>();
+builder.Services.AddTransient<IValidator<PostEncReqDto>, CommonValidators>();
+builder.Services.AddTransient<CommonValidationHelper>();
+builder.Services.AddTransient<CryptoHelper>();
+
+var jwtKey = builder.Configuration["JWT:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey))
+{
+    throw new InvalidOperationException("JWT:Key is not configured.");
+}
+
+builder.Services.AddAuthentication(x =>
+{
+    x.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    x.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+}).AddJwtBearer(o =>
+{
+    var key = Encoding.UTF8.GetBytes(jwtKey);
+    o.SaveToken = true;
+    o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["JWT:Issuer"],
+        ValidAudience = builder.Configuration["JWT:Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(key)
+    };
+});
+
+builder.Services.Configure<IISOptions>(options =>
+{
+    options.AutomaticAuthentication = false;
+});
+
+var allowedOrigins = builder.Configuration
+    .GetSection("CorsSettings:AllowedOrigins")
+    .Get<string[]>()?
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o => !string.IsNullOrWhiteSpace(o) && !string.Equals(o, "*", StringComparison.Ordinal))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? Array.Empty<string>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("MyPolicy", policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                .WithHeaders(
+                    "Content-Type",
+                    "Authorization",
+                    "Accept",
+                    "X-Requested-With",
+                    "X-CSRF-Token",
+                    "X-Api-Version",
+                    "Accept-Version",
+                    "Accept-Encoding")
+                .AllowCredentials();
+        }
+    });
+});
+
+builder.Services.AddHttpClient();
+
+builder.Services.AddControllers()
+    .AddNewtonsoftJson(x =>
+    x.SerializerSettings.ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore);
+
+var app = builder.Build();
+
+app.UseMiddleware<CorsMiddleWare>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "ICICI_DC_Api V1.0");
+    });
+}
+
+app.UseRouting();
+app.UseCors("MyPolicy");
+app.UseMiddleware<ExceptionMiddleWare>();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseMiddleware<JwtMiddleWareExtension>();
+app.UseAuthorization();
+app.MapControllers();
+app.Run();
+
+{
+  "CorsSettings": {
+    "AllowedOrigins": [
+      "https://your-frontend-domain.com",
+      "https://portal.your-domain.com"
+    ]
+  }
+}
+
+  
