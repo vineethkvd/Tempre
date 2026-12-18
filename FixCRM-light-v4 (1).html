@@ -1,1 +1,176 @@
 
+  else if (flag == "SAVE_NEW_BRANCH_AUDIT")
+  {
+      if (string.IsNullOrWhiteSpace(pagevalue))
+      {
+          return new
+          {
+              result = new[] { new { status = "0", msg = "No rows inserted" } }
+          };
+      }
+
+      try
+      {
+          var items = new List<(string BranchId, int ClassId, int QueId, string AuditorEmp, string AuditorRemarks, int RespStatus, string? RectifyImage)>();
+          var rows = pagevalue.Trim().Split('!', StringSplitOptions.RemoveEmptyEntries);
+
+          for (int j = 0; j < rows.Length; j++)
+          {
+              var cleanRow = rows[j].Replace("\n", "").Replace("\r", "").Trim();
+              if (string.IsNullOrEmpty(cleanRow))
+                  continue;
+
+              var cols = cleanRow.Split('~');
+              if (cols.Length < 6)
+                  throw new Exception($"Row {j + 1} has only {cols.Length} columns: [{cleanRow}]");
+
+              items.Add((
+                  BranchId: cols[0].Trim(),
+                  ClassId: int.Parse(cols[1].Trim()),
+                  QueId: int.Parse(cols[2].Trim()),
+                  AuditorEmp: cols[3].Trim(),
+                  AuditorRemarks: cols[4].Trim(),
+                  RespStatus: int.Parse(cols[5].Trim()),
+                  RectifyImage: cols.Length > 6 && !string.IsNullOrWhiteSpace(cols[6]) ? cols[6].Trim() : null
+              ));
+          }
+
+          if (items.Count == 0)
+          {
+              return new
+              {
+                  result = new[] { new { status = "0", msg = "No rows inserted" } }
+              };
+          }
+
+          var firstItem = items[0];
+          DateTime batchDate = DateTime.Now;
+
+          // 1. Check if Branch ID + Class ID already exists
+          var existsCnt = await connection.ExecuteScalarAsync<int>(
+              @"SELECT COUNT(1)
+    FROM TBL_BRANCH_AUDIT_DTL_NEW_BRANCH
+    WHERE BRANCH_ID = :BranchId
+      AND CLASS_ID = :ClassId",
+              new { firstItem.BranchId, firstItem.ClassId });
+
+          if (existsCnt > 0)
+          {
+              return new
+              {
+                  result = new[]
+                  {
+          new
+          {
+              status = "0",
+              msg = $"Branch ID {firstItem.BranchId} (Category {firstItem.ClassId}) already exists in the audit table"
+          }
+      }
+              };
+          }
+
+          // 2. Single-pass INSERT: Data + Base64 + Inline Points & WF_STATUS calculation
+          const string insertSql = @"
+  INSERT INTO TBL_BRANCH_AUDIT_DTL_NEW_BRANCH (
+      BRANCH_ID,
+      AUDITOR_EMP,
+      CLASS_ID,
+      QUE_ID,
+      RESP_STATUS,
+      WF_STATUS,
+      AUDITOR_REMARKS,
+      RECTIFY_IMAGE,
+      MAX_POINTS,
+      AWARDED_PTS,
+      CREATED_DATE
+  )
+  SELECT
+      :BranchId,
+      :AuditorEmp,
+      :ClassId,
+      :QueId,
+      :RespStatus,
+      CASE WHEN :RespStatus = 1 THEN 0 ELSE 1 END,
+      :AuditorRemarks,
+      :RectifyImage,
+      NVL(pts.calc_pts, 10),
+      CASE WHEN :RespStatus = 1 THEN NVL(pts.calc_pts, 10) ELSE 0 END,
+      :BatchDate
+  FROM DUAL
+  LEFT JOIN (
+      SELECT CASE PRIORITY_ID
+          WHEN 1 THEN 5   -- Low Risk = 5 pts
+          WHEN 2 THEN 10  -- Medium Risk = 10 pts
+          WHEN 3 THEN 15  -- High Risk = 15 pts
+          ELSE 10
+      END AS calc_pts
+      FROM TBL_BRANCH_OPENING_CHECKLIST
+      WHERE CLASS_ID = :ClassId
+        AND QUE_ID = :QueId
+  ) pts ON 1 = 1";
+
+          var parameters = new List<object>();
+          foreach (var item in items)
+          {
+              string? base64 = item.RectifyImage;
+              if (!base64)
+              {
+
+                  byte[]? imageBytes = !string.IsNullOrEmpty(base64)
+                      ? Convert.FromBase64String(base64)
+    
+                     ;
+              }
+                      
+
+              parameters.Add(new
+              {
+                  item.BranchId,
+                  item.AuditorEmp,
+                  item.ClassId,
+                  item.QueId,
+                  item.RespStatus,
+                  item.AuditorRemarks,
+                  RectifyImage = imageBytes,
+                  BatchDate = batchDate
+              });
+          }
+
+          int insertedCount = await connection.ExecuteAsync(insertSql, parameters);
+
+          // 3. Return calculated points & percentage back to frontend
+          const string selectSummarySql = @"
+  SELECT '1' AS status,
+         :InsertedCount || ' Rows Saved' AS msg,
+         NVL(TO_CHAR(d.CLASS_ID), 'TOTAL') AS page_class_id,
+         SUM(NVL(d.max_points, 0)) AS total_max_pts,
+         SUM(NVL(d.awarded_pts, 0)) AS total_awarded_pts,
+         ROUND((SUM(NVL(d.awarded_pts, 0)) / NULLIF(SUM(NVL(d.max_points, 0)), 0)) * 100, 2) AS score_percentage
+  FROM TBL_BRANCH_AUDIT_DTL_NEW_BRANCH d
+  WHERE d.BRANCH_ID = :BranchId
+    AND d.CREATED_DATE = :BatchDate
+  GROUP BY d.CLASS_ID
+  ORDER BY d.CLASS_ID NULLS LAST";
+
+          var resultList = (await connection.QueryAsync<dynamic>(
+              selectSummarySql,
+              new
+              {
+                  InsertedCount = insertedCount,
+                  firstItem.BranchId,
+                  BatchDate = batchDate
+              })).ToList();
+
+          response = new
+          {
+              result = resultList
+          };
+      }
+      catch (Exception ex)
+      {
+          response = new
+          {
+              result = new[] { new { status = $"0 - {ex.Message}" } }
+          };
+      }
+  }
