@@ -1,1 +1,1399 @@
 
+<%@ Page Language="VB" MasterPageFile="~/edp.master" AutoEventWireup="false" EnableEventValidation="false"
+    CodeFile="rent_advance_refund_form.aspx.vb" Inherits="Rent_Advance_Refund_rent_advance_refund_form"
+    Title="Untitled Page" %>
+
+<%@ Register Assembly="AjaxControlToolkit" Namespace="AjaxControlToolkit" TagPrefix="cc1" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="cph_edp" runat="Server">
+
+    <script language="javascript" type="text/javascript" for="window" event="onload">
+// <!CDATA[
+return window_onload()
+// ]]>
+    </script>
+
+    <script language="javascript" type="text/javascript">
+// <!CDATA[
+var cnt_id =invoice.split("hid");
+
+function window_onload() {
+    row1.style.display="inline";
+    row2.style.display="none";
+    row3.style.display="none";
+    row4.style.display="none";
+    row5.style.display="none";
+    row6.style.display="none";
+    row7.style.display="none";
+    row8.style.display="none";
+    row9.style.display="none";
+    row10.style.display="none";
+    row11.style.display="none";
+    rowBad.style.display="none";
+    row12.style.display="none";
+    row13.style.display="none";
+    row14.style.display="none";
+    row15.style.display="none";
+    row16.style.display="none";
+    row17.style.display="none";
+    
+    rowType.style.display="none";    
+   
+    col3.style.display="none";
+    rowReBr.style.display="none";
+    rowLegal.style.display="none";
+    
+    rowAdd.style.display="none";
+    rowPanel.style.display="none";
+    rowStaff.style.display="none";
+    rowFinal.style.display="none";
+}
+
+function GetRentBranches()
+{
+    if (document.getElementById(cnt_id[0]+"cmbRentType").value == -1)
+    { 
+        alert("Select Rent Type !!");
+        row16.style.display="none";
+        return false; 
+    }
+    else
+    {
+        row16.style.display="inline";
+    }
+    row2.style.display="inline";
+    row3.style.display="inline";
+    row4.style.display="inline";
+    rowType.style.display="inline";
+    row5.style.display="none";
+    row6.style.display="none";
+    row7.style.display="none";
+    row8.style.display="none";
+    row9.style.display="none";
+    row10.style.display="none";
+    row11.style.display="none";
+    rowBad.style.display="none";
+    row12.style.display="none";
+    rowAdd.style.display="none";
+    rowPanel.style.display="none";
+    rowStaff.style.display="none";
+    
+    row13.style.display="none";
+    row14.style.display="none";
+    row15.style.display="none";
+    row17.style.display="none";
+    rowReBr.style.display="none";
+    rowLegal.style.display="none";
+    rowFinal.style.display="none";
+    document.getElementById(cnt_id[0]+"radYes").checked=false;
+    document.getElementById(cnt_id[0]+"radNo").checked=false;
+}
+
+function GetRefundDtls()
+{    
+    if (document.getElementById(cnt_id[0]+"cmbRefundDtl").value == -1)
+    {
+        alert("Select Refund Details !!");
+        return false;    
+    }
+    else
+    {
+        ToServer('1^'+document.getElementById(cnt_id[0]+"cmbRefundDtl").value,1)
+    }
+}
+
+function GetFlatList()
+{
+    if (document.getElementById(cnt_id[0]+"cmbBranch").value == -1)
+    {
+        alert("Select Branch !!");
+        return false;    
+    }
+    else
+    {
+        ToServer('6^'+document.getElementById(cnt_id[0]+"cmbBranch").value+'^'+document.getElementById(cnt_id[0]+"cmbRentType").value,6)
+    }
+}
+
+function GetFlatDetails()
+{
+    if (document.getElementById(cnt_id[0]+"cmbFlat").value == -1)
+    {
+        alert("Select Flat !!");
+        return false;    
+    }
+    else
+    {
+        ToServer('2^'+document.getElementById(cnt_id[0]+"cmbFlat").value+'^'+document.getElementById(cnt_id[0]+"cmbRentType").value,2)
+    }
+}
+
+function GetEmployeeName()
+{
+    if (document.getElementById(cnt_id[0]+"txtEmpCode").value == "")
+    {
+        alert("Enter EmpCode !!");
+        return false;    
+    }
+    else
+    {
+        ToServer('4^'+document.getElementById(cnt_id[0]+"txtEmpCode").value,4)
+    }
+}
+
+function viewReversedDtl()
+{
+    if (document.getElementById(cnt_id[0]+"cmbFlat").value == -1)
+    {
+        alert("Select Flat !!");
+        return false;    
+    }
+    else
+    {
+        ToServer('5^'+document.getElementById(cnt_id[0]+"cmbFlat").value,5)
+    }
+}
+
+function FromServer(Arg1,Arg2)
+{
+    switch (Arg2)
+    {  
+        case 1:
+        {
+            if (Arg1!="0")
+            {
+                var rentDtls = Arg1;
+                var refundDtl = rentDtls.split("®");  
+                document.getElementById(cnt_id[0]+"txtFromBranch").value=refundDtl[0];
+                document.getElementById(cnt_id[0]+"txtFromFirm").value=refundDtl[1];
+                document.getElementById(cnt_id[0]+"txtAmount").value=refundDtl[2];
+                document.getElementById(cnt_id[0]+"hidVal").value=refundDtl[2];
+                document.getElementById(cnt_id[0]+"txtCustName").value=refundDtl[3];
+                document.getElementById(cnt_id[0]+"txtRefundDt").value=refundDtl[4]; 
+                document.getElementById(cnt_id[0]+"hidBranchId").value=refundDtl[5]; 
+                document.getElementById(cnt_id[0]+"hidIBCTV").value=refundDtl[6];
+                document.getElementById(cnt_id[0]+"hidSbTrans").value=refundDtl[7];
+
+                row2.style.display="inline";
+                row3.style.display="inline";
+                row4.style.display="inline";
+                rowType.style.display="inline";  
+                rowFinal.style.display="inline";
+            }
+            else
+            {
+                alert('No Data!!');     
+                return false;
+            }
+            row16.style.display="none";
+            row5.style.display="none";
+            row6.style.display="none";
+            row7.style.display="none";
+            row8.style.display="none";
+            row9.style.display="none";
+            row10.style.display="none";
+            row11.style.display="none";
+            rowBad.style.display="none";
+            row12.style.display="none";
+            rowAdd.style.display="none";
+            rowPanel.style.display="none";
+            rowStaff.style.display="none";
+            
+            row13.style.display="none";
+            row14.style.display="none";
+            row15.style.display="none";
+            row17.style.display="none";
+            rowReBr.style.display="none";
+            rowLegal.style.display="none";
+            document.getElementById(cnt_id[0]+"radYes").checked=false;
+            document.getElementById(cnt_id[0]+"radNo").checked=false;
+            break;
+        }
+        case 2:
+        {
+            if (Arg1!="0")
+            {
+                var rentDtls = Arg1.split("±");
+                var flatDtl = rentDtls[0].split("®");  
+                document.getElementById(cnt_id[0]+"txtFlatNo").value=flatDtl[0];
+                document.getElementById(cnt_id[0]+"txtCategory").value=flatDtl[1];
+                document.getElementById(cnt_id[0]+"txtAdvance").value=flatDtl[2];
+                document.getElementById(cnt_id[0]+"hidAdvPaid").value=flatDtl[2];
+                document.getElementById(cnt_id[0]+"txtRentAmt").value=flatDtl[3];
+                document.getElementById(cnt_id[0]+"hidReversed").value=flatDtl[3];                
+                
+                if(rentDtls[1] != "0")
+                {
+                    var tab;
+                    tab="";
+                    tab  ="<table align=center width=100% border=1><tr></tr>";
+                    tab +="<tr style='background-color:#d8bfd8'>";
+                    tab +="<td width=15% align=center style='font-size:10pt;'>RENT ID</td>";
+                    tab +="<td width=35% align=left style='font-size:10pt;'>OWNER NAME</td>";
+                    tab +="<td width=15% align=right style='font-size:10pt;'>ADVANCE AMOUNT</td></tr>";
+
+                    var Hidarg=rentDtls[1].split("¶");
+                    var rowCount = Hidarg.length-1;
+                    var i;
+                    var total=0;                        
+                    for(i=0;i<rowCount;i++)
+                    {
+                        var Hidarg1=Hidarg[i].split("®");
+                        tab += "<tr>"
+                        tab +="<td width=15% align=center style='font-size:10pt;'>" + Hidarg1[0] + "</td>"
+                        tab +="<td width=35% align=left style='font-size:10pt;'>" + Hidarg1[2] + "</td>"
+                        tab +="<td width=15% align=right style='font-size:10pt;'>" + Hidarg1[1] + "</td>" 
+                        total = total + Math.abs(Hidarg1[1]);                                     
+                    }                         
+                    tab +="</table>";
+                    document.getElementById (cnt_id[0]+"pnRentDtl").innerHTML= tab;                    
+                    row8.style.display="inline";
+                }
+                else
+                {
+                    alert("No Any Rent Added!!");
+                    return false;    
+                }                
+                row6.style.display="inline";
+                row7.style.display="inline";
+                row9.style.display="inline";
+                row14.style.display="inline";
+                row17.style.display="inline";
+                row16.style.display="inline";
+            }
+            else
+            {
+                alert('No Any Details!!');     
+                return false;
+            }
+            row10.style.display="none";
+            row11.style.display="none";
+            rowBad.style.display="none";
+            row12.style.display="none";  
+            rowAdd.style.display="none";
+            rowPanel.style.display="none";
+            rowStaff.style.display="none";
+                    
+            row15.style.display="none";
+            rowReBr.style.display="none";
+            rowLegal.style.display="inline";
+            row13.style.display="inline";
+            rowFinal.style.display="none";
+            document.getElementById(cnt_id[0]+"radYes").checked=false;
+            document.getElementById(cnt_id[0]+"radNo").checked=false;
+            break;
+        }
+        case 4:
+        {
+            if (Arg1!="0")
+            {
+                document.getElementById(cnt_id[0]+"lblEmpName").innerHTML = Arg1;
+                document.getElementById(cnt_id[0]+"hidName").value = Arg1;
+                col3.style.display="inline";
+            }
+            else
+            {
+                alert('Enter Currect Employee Code!!');
+                document.getElementById(cnt_id[0]+"txtEmpCode").value == ""     
+                return false;
+            }
+            break;
+        }
+        case 5:
+        {
+            if (Arg1!="0")
+            {
+                var reversedDtl = Arg1.split("¶"); 
+                var rowCount = reversedDtl.length-1;
+                var total = 0;
+                var tab="";
+                tab  ="<table align=center width=100% border=1><tr></tr>";
+                tab +="<tr style='background-color:#d8bfd8'>";
+                tab +="<td align=center style='font-size:10pt;'>FLAT NO</td>";
+                tab +="<td align=center style='font-size:10pt;'>REVERSE AMOUNT</td>";
+                tab +="<td align=center style='font-size:10pt;'>REVERSE DATE</td>";
+                tab +="<td align=center style='font-size:10pt;'>STATUS</td></tr>";
+                for(i=0;i<rowCount;i++)
+                {
+                    var reverse = reversedDtl[i].split("®"); 
+                    tab +="<tr>";
+                    tab +="<td align=center style='font-size:10pt;'>" + reverse[0] + "</td>";
+                    tab +="<td align=center style='font-size:10pt;'>" + reverse[1] + "</td>";
+                    tab +="<td align=center style='font-size:10pt;'>" + reverse[2] + "</td>";
+                    tab +="<td align=center style='font-size:10pt;'>" + reverse[3] + "</td></tr>";
+                    total = total + Math.abs(reverse[1]);
+                }
+                tab +="<tr style='background-color:#f5deb3'>";
+                tab +="<td align=center style='font-size:10pt;'>TOTAL</td>";
+                tab +="<td align=center style='font-size:10pt;'>" + total + "</td>";
+                tab +="<td align=center style='font-size:10pt;'></td>";
+                tab +="<td align=center style='font-size:10pt;'></td></tr>";     
+                tab +="</table>";
+                document.getElementById (cnt_id[0]+"pnReversedDtl").innerHTML= tab; 
+                row15.style.display="inline";            
+            }
+            else
+            {
+                row15.style.display="none";
+                alert('No Advance Reversed In This Flat!!');     
+                return false;
+            }
+            break;
+        }
+        case 6:
+        {
+            if(Arg1!="0")
+            {
+                var flat = Arg1.split("¶"); 
+                document.getElementById(cnt_id[0]+"cmbFlat").options.length = 0;               
+                for(a=0;a<flat.length-1;a++)
+                {
+                    var cols = flat[a].split("®");                        
+                    var option1 = document.createElement("OPTION");
+                    option1.value = cols[0];
+                    option1.text  = cols[1];
+                    document.getElementById(cnt_id[0]+"cmbFlat").add(option1);                       
+                }                    
+                row5.style.display="inline";
+            }
+            else
+            {
+                alert("No Any Flats Under This branch!!");
+                return false;    
+            }
+        }
+    }
+}
+
+function GetOtherAccount()
+{
+    var advPaid = Math.abs(document.getElementById(cnt_id[0]+"hidAdvPaid").value);
+    var refundAmt = Math.abs(document.getElementById(cnt_id[0]+"hidVal").value);
+    var reversed = Math.abs(document.getElementById(cnt_id[0]+"hidReversed").value); 
+    if(document.getElementById(cnt_id[0]+"radYes").checked == true)
+    {
+        if(refundAmt >= (advPaid-reversed))
+        {
+            alert("Can't Adjust Rent Advance to Any Other Account");
+            document.getElementById(cnt_id[0]+"radNo").checked=true;
+            document.getElementById(cnt_id[0]+"radYes").checked=false;
+            row10.style.display="none";
+            row11.style.display="none";
+            rowBad.style.display="none";
+            return false;             
+        }
+        else
+        {
+            row10.style.display="inline";
+            row11.style.display="inline";
+            rowBad.style.display="inline";
+        }
+    }
+    else if(document.getElementById(cnt_id[0]+"radNo").checked == true)
+    {
+        row10.style.display="none";
+        row11.style.display="none";
+        rowBad.style.display="none";
+    }
+    row12.style.display="none";
+    rowAdd.style.display="none";
+    rowPanel.style.display="none";
+    rowStaff.style.display="none";
+    
+    row13.style.display="inline";
+    rowFinal.style.display="none";
+    rowReBr.style.display="none";
+    rowLegal.style.display="inline";
+}
+
+function GetEmployee()
+{
+    row12.style.display="inline";
+    rowStaff.style.display="inline";
+    rowAdd.style.display="inline";
+}
+
+function IsNumberKey(evt)
+{
+    var charCode = (evt.which) ? evt.which : event.keyCode
+    if (charCode > 31 && (charCode < 48 || charCode > 57))
+    {
+        alert("Press Only Numbers");
+        return false;   
+    }         
+    return true;
+}
+function checkRentBrokerage()
+{
+    rowReBr.style.display="inline";
+//    var advPaid = Math.abs(document.getElementById(cnt_id[0]+"hidAdvPaid").value);
+//    var refundAmt = Math.abs(document.getElementById(cnt_id[0]+"hidVal").value);
+//    var reversed = Math.abs(document.getElementById(cnt_id[0]+"hidReversed").value); 
+//    if(document.getElementById(cnt_id[0]+"radBrRentYes").checked == true)
+//    {
+//        if((advPaid-reversed) >= refundAmt)
+//        {
+//            alert("No Amount To Reverse");
+//            document.getElementById(cnt_id[0]+"radBrRentNo").checked = true;
+//            document.getElementById(cnt_id[0]+"radBrRentYes").checked = false; 
+//            rowReBr.style.display="none"; 
+//            return false;
+//        }
+//        else
+//        {
+//            rowReBr.style.display="inline";
+//        }
+//    }  
+//    else if(document.getElementById(cnt_id[0]+"radBrRentNo").checked == true)
+//    {
+//        if((advPaid-reversed) < refundAmt)
+//        {
+//            alert("Check Amount Or Brokerage/Rent Reverse?"); 
+//            document.getElementById(cnt_id[0]+"radBrRentNo").checked = false;
+//            document.getElementById(cnt_id[0]+"radBrRentYes").checked = true;
+//            rowReBr.style.display="inline";               
+//            return false;
+//        }
+//        else
+//        {
+//            rowReBr.style.display="none";
+//        }
+//    }
+    
+}
+
+function btnAdd_onclick() 
+{
+    if(document.getElementById(cnt_id[0]+"hidEmpDtls").value == "")
+    {
+        document.getElementById(cnt_id[0]+"hidEmpDtls").value = document.getElementById(cnt_id[0]+"txtEmpCode").value + "®" + document.getElementById(cnt_id[0]+"hidName").value + "®" + document.getElementById(cnt_id[0]+"txtStaffAmt").value +"¶";
+    }
+    else
+    {
+        var existsItem = document.getElementById(cnt_id[0]+"hidEmpDtls").value.split("¶");
+        var totCount = existsItem.length-1;
+        document.getElementById(cnt_id[0]+"hidTempEmp").value = document.getElementById(cnt_id[0]+"txtEmpCode").value + "®" + document.getElementById(cnt_id[0]+"hidName").value + "®" + document.getElementById(cnt_id[0]+"txtStaffAmt").value;
+        var newItem = document.getElementById(cnt_id[0]+"hidTempEmp").value.split("®");
+        var i
+        var flag;
+        for(i=0;i<totCount;i++)
+        {                    
+            var exitem1=existsItem[i].split("®");                    
+            if(exitem1[0] != newItem[0])
+            {
+                flag = 1;
+            }
+            else
+            {
+                flag = 0;
+                break;
+            }
+        }  
+        if(flag == 1)
+        {
+            document.getElementById(cnt_id[0]+"hidEmpDtls").value = document.getElementById(cnt_id[0]+"hidEmpDtls").value+document.getElementById(cnt_id[0]+"txtEmpCode").value + "®" + document.getElementById(cnt_id[0]+"hidName").value + "®" + document.getElementById(cnt_id[0]+"txtStaffAmt").value + "¶";
+        }     
+        else
+        {
+            alert("Already Added");
+        }    
+    }
+    showdetail();        
+    document.getElementById(cnt_id[0]+"hidTempEmp").value = "";
+    document.getElementById(cnt_id[0]+"txtEmpCode").value = "";
+    document.getElementById(cnt_id[0]+"hidName").value = "";
+    document.getElementById(cnt_id[0]+"txtStaffAmt").value = "";
+    document.getElementById(cnt_id[0]+"lblEmpName").innerHTML = "";
+}
+
+function showdetail()
+{ 
+    if(document.getElementById(cnt_id[0]+"hidEmpDtls").value != " ")
+    {
+        var tab;
+        var tab="";
+        tab  ="<table align=center width=100% border=1><tr></tr>";
+        tab +="<tr style='background-color:#d8bfd8'>";
+        tab +="<td width=15% align=center style='font-size:10pt;'>EMP CODE</td>";
+        tab +="<td width=35% align=left style='font-size:10pt;'>EMP NAME</td>";
+        tab +="<td width=15% align=right style='font-size:10pt;'>AMOUNT</td></tr>";
+
+        var Hidarg=document.getElementById(cnt_id[0]+"hidEmpDtls").value.split("¶");
+        var rowCount = Hidarg.length-1;
+        var i;
+        var total=0;
+        var staffAcc = Math.abs(document.getElementById(cnt_id[0]+"txtStaffAcc").value);
+        for(i=0;i<rowCount;i++)
+        {
+            var Hidarg1=Hidarg[i].split("®");
+            tab += "<tr>"
+            tab +="<td width=15% align=center style='font-size:10pt;'>" + Hidarg1[0] + "</td>"
+            tab +="<td width=35% align=left style='font-size:10pt;'>" + Hidarg1[1] + "</td>"
+            tab +="<td width=15% align=right style='font-size:10pt;'>" + Hidarg1[2] + "</td>"            
+            tab +="<td width=15% align=center style='font-size:10pt;'><a href = javascript:deleteEmp("+i+")>delete</a></td></tr>"
+            total = total + Math.abs(Hidarg1[2]);  
+            if(staffAcc < total) 
+            {
+                alert("Check Staff Amount"); 
+                document.getElementById(cnt_id[0]+"hidEmpDtls").value="";               
+                deleteEmp(i);
+                document.getElementById(cnt_id[0]+"hidEmpDtls").value="";
+                return false;
+            }        
+        }  
+        tab +="<tr style='background-color:Wheat'>";
+        tab +="<td width=15% align=center style='font-size:10pt;'>TOTAL</td>";
+        tab +="<td width=35% align=left style='font-size:10pt;'></td>";
+        tab +="<td width=15% align=right style='font-size:10pt;'>" + total + "</td></tr>";   
+        tab +="</table>"; 
+        document.getElementById (cnt_id[0]+"hidEmpTotal").value = total;
+        document.getElementById (cnt_id[0]+"pnEmpDtl").innerHTML= tab;
+        rowPanel.style.display ="inline";         
+    }
+    else
+    {
+        rowPanel.style.display ="none";
+    }
+}
+
+function deleteEmp(row)
+{
+    document.getElementById(cnt_id[0]+"hidTempEmp").value = " ";
+    var Hidarg=document.getElementById(cnt_id[0]+"hidEmpDtls").value.split("¶");
+    var rowCount = Hidarg.length-1;
+    var i;
+    if(rowCount > 1)
+    {
+        for(i=0;i<rowCount;i++)
+        {
+            if (row != i)
+            {
+                if( document.getElementById(cnt_id[0]+"hidTempEmp").value == " ")
+                {
+                    document.getElementById(cnt_id[0]+"hidTempEmp").value = Hidarg[i] + "¶"
+                }
+                else
+                {
+                     document.getElementById(cnt_id[0]+"hidTempEmp").value =  document.getElementById(cnt_id[0]+"hidTempEmp").value + Hidarg[i] + "¶"
+                }
+            }
+        }
+    }
+    else
+    {
+        document.getElementById(cnt_id[0]+"hidTempEmp").value = " ";
+    }
+    document.getElementById(cnt_id[0]+"hidEmpDtls").value = document.getElementById(cnt_id[0]+"hidTempEmp").value;
+    showdetail();
+}
+
+function btnExit_onclick() {
+    window.open('../home.aspx','_self');
+}
+
+function btnTerminate_onclick() {
+    window.open('../home.aspx','_self');
+}
+
+function btnConfirmOnclick()
+{
+    var Conf = confirm("Is the Details OK? U Want to Confirm?");
+    if(Conf == true)
+    {
+        if(document.getElementById(cnt_id[0]+"cmbFlat").value == -1)
+        {
+            alert("Select Flat");
+            return false;   
+        }
+        else
+        {
+            document.getElementById(cnt_id[0]+"hidFlatNo").value = document.getElementById(cnt_id[0]+"cmbFlat").value;
+        }
+        if(document.getElementById(cnt_id[0]+"radYes").checked == false)
+        {
+            if(document.getElementById(cnt_id[0]+"radNo").checked == false)
+            {
+                alert("Rent Advance Adjust to Any other Account?(Y/N)");
+                return false; 
+            }
+        }
+        if(document.getElementById(cnt_id[0]+"radBrRentYes").checked == false)
+        {
+            if(document.getElementById(cnt_id[0]+"radBrRentNo").checked == false)
+            {
+                alert("Whether Brokerage/Rent Reverse?(Y/N)");
+                return false; 
+            }
+        }
+        if(document.getElementById(cnt_id[0]+"radBrRentYes").checked == true)
+        {
+            if(document.getElementById(cnt_id[0]+"txtRent").value =="0.00" && document.getElementById(cnt_id[0]+"txtBrokerage").value =="0.00")
+            {                
+                alert("Enter Brokerage Or Rent Amount to Reverse");
+                return false;                
+            }
+        }
+        if(document.getElementById(cnt_id[0]+"cmbRentType").value == -1)
+        {
+            alert("Select Rent Type");
+            return false;
+        }
+        else
+        {
+            if(document.getElementById(cnt_id[0]+"cmbRentType").value == 1)
+            {
+                document.getElementById(cnt_id[0]+"hidCategory").value = 1;
+            }
+            else
+            {
+                document.getElementById(cnt_id[0]+"hidCategory").value = 2;
+            }
+        }
+        var advPaid = Math.abs(document.getElementById(cnt_id[0]+"hidAdvPaid").value);
+        var refundAmt = Math.abs(document.getElementById(cnt_id[0]+"hidVal").value);  
+        var reversed = Math.abs(document.getElementById(cnt_id[0]+"hidReversed").value); 
+       
+        if(document.getElementById(cnt_id[0]+"radYes").checked == true)
+        {
+            var rentAcc;
+            var repMain; 
+            var water; 
+            var staffAcc; 
+            var total;
+            var stafftot;
+            var bad;
+            if(document.getElementById(cnt_id[0]+"txtRentAcc").value == "")
+            {
+                rentAcc = 0;
+                document.getElementById(cnt_id[0]+"txtRentAcc").value = 0;
+            }
+            else
+            {
+                rentAcc = Math.abs(document.getElementById(cnt_id[0]+"txtRentAcc").value);
+            }
+            if(document.getElementById(cnt_id[0]+"txtRepMain").value == "")
+            {
+                repMain = 0;
+                document.getElementById(cnt_id[0]+"txtRepMain").value = 0;
+            }
+            else
+            {
+                repMain = Math.abs(document.getElementById(cnt_id[0]+"txtRepMain").value);
+            }
+            if(document.getElementById(cnt_id[0]+"txtWater").value == "")
+            {
+                water = 0;
+                document.getElementById(cnt_id[0]+"txtWater").value = 0;
+            }
+            else
+            {
+                bad = Math.abs(document.getElementById(cnt_id[0]+"txtWater").value);
+            }
+            if(document.getElementById(cnt_id[0]+"txtBad").value == "")
+            {
+                bad = 0;
+                document.getElementById(cnt_id[0]+"txtBad").value = 0;
+            }
+            else
+            {
+                water = Math.abs(document.getElementById(cnt_id[0]+"txtWater").value);
+            }
+            if(document.getElementById(cnt_id[0]+"txtStaffAcc").value == "")
+            {
+                staffAcc = 0;
+                document.getElementById(cnt_id[0]+"txtStaffAcc").value = 0;
+            }
+            else
+            {
+                staffAcc = Math.abs(document.getElementById(cnt_id[0]+"txtStaffAcc").value);
+                if(staffAcc > 0)
+                {
+                    stafftot = document.getElementById (cnt_id[0]+"hidEmpTotal").value;
+                    if(staffAcc != stafftot)
+                    {
+                        alert("Check Adjusted Amount From Staff");
+                        return false;
+                    }
+                }
+            }
+            total = rentAcc + repMain + water + staffAcc + bad;
+            
+            if(total <= 0)
+            {
+                alert("Enter Adjusted Amount");
+                return false; 
+            }      
+            if(advPaid < total + refundAmt + reversed)  
+            {
+                alert("Check Adjusted Amount");
+                return false;
+            }              
+        } 
+    }     
+}
+function checkAmount()
+{
+    var rent=Math.abs(document.getElementById(cnt_id[0]+"txtRent").value);
+    var brok=Math.abs(document.getElementById(cnt_id[0]+"txtBrokerage").value);
+    var advPaid = Math.abs(document.getElementById(cnt_id[0]+"hidAdvPaid").value);
+    var refundAmt = Math.abs(document.getElementById(cnt_id[0]+"hidVal").value);
+    var reversed = Math.abs(document.getElementById(cnt_id[0]+"hidReversed").value);
+    if (rent+brok>refundAmt)
+    {
+        alert('Please Check Rent/Brokerage....!');
+        document.getElementById(cnt_id[0]+"txtRent").value="0.00";
+        document.getElementById(cnt_id[0]+"txtBrokerage").value="0.00";
+        return false;
+    }
+}
+function btnRejectOnclick()
+{
+    if(document.getElementById(cnt_id[0]+"cmbRefundDtl").value == -1)
+    {
+        alert("Select Reverse Amount");
+        return false;
+    }   
+}
+
+// ]]>
+    </script>
+
+    <div style="text-align: center">
+        <asp:ScriptManager ID="ScriptManager1" runat="server">
+        </asp:ScriptManager>
+        <br />
+        <table style="border-right: #ff99cc thin double; border-top: #ff99cc thin double;
+            border-left: #ff99cc thin double; border-bottom: #ff99cc thin double;">
+            <tr>
+                <td colspan="4" style="height: 24px; border-right: #663399 thin double; border-top: #663399 thin double;
+                    border-left: #663399 thin double; border-bottom: #663399 thin double; background-color: #ccccff;">
+                    <span style="color: #660032; text-decoration: underline"><strong>RENT&nbsp;ADVANCE&nbsp;REFUND
+                        - VERIFY</strong></span></td>
+            </tr>
+            <tr id="row1">
+                <td colspan="4" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; height: 21px">
+                    <asp:DropDownList ID="cmbRefundDtl" runat="server" Width="584px">
+                    </asp:DropDownList></td>
+            </tr>
+            <tr id="row2">
+                <td style="width: 134px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: right;">
+                    From&nbsp;Branch&nbsp;:&nbsp;</td>
+                <td style="width: 238px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: right;">
+                    <asp:TextBox ID="txtFromBranch" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+                <td style="width: 189px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: right;">
+                    From&nbsp;Firm&nbsp;:&nbsp;</td>
+                <td style="width: 239px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: left;">
+                    <asp:TextBox ID="txtFromFirm" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+            </tr>
+            <tr id="row3">
+                <td style="width: 134px; border-right: #9999cc thin double; border-top: #9999cc thin double;
+                    border-left: #9999cc thin double; border-bottom: #9999cc thin double; text-align: right;">
+                    Amount&nbsp;:&nbsp;</td>
+                <td style="width: 238px; border-right: #9999cc thin double; border-top: #9999cc thin double;
+                    border-left: #9999cc thin double; border-bottom: #9999cc thin double; text-align: right;">
+                    <asp:TextBox ID="txtAmount" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+                <td style="width: 189px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: right;">
+                    Customer&nbsp;Name&nbsp;:&nbsp;</td>
+                <td style="width: 239px; border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: left;">
+                    <asp:TextBox ID="txtCustName" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+            </tr>
+            <tr id="row4">
+                <td colspan="2" style="border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: right">
+                    Refund&nbsp;Date&nbsp;:&nbsp;</td>
+                <td colspan="2" style="border-right: #ccd0ff thin double; border-top: #ccd0ff thin double;
+                    border-left: #ccd0ff thin double; border-bottom: #ccd0ff thin double; text-align: left">
+                    <asp:TextBox ID="txtRefundDt" runat="server" Width="192px"></asp:TextBox></td>
+            </tr>
+            <tr id="rowType">
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: right">
+                    Select&nbsp;Rent&nbsp;Type&nbsp;:&nbsp;</td>
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: left">
+                    <asp:DropDownList ID="cmbRentType" runat="server" Width="198px">
+                        <asp:ListItem Value="-1">SELECT RENT TYPE</asp:ListItem>
+                        <asp:ListItem Value="1">BRANCH RENT</asp:ListItem>
+                        <asp:ListItem Value="2">HOSTEL RENT</asp:ListItem>
+                    </asp:DropDownList></td>
+            </tr>
+            <tr id="row16">
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: right">
+                    Select&nbsp;Branch&nbsp;:&nbsp;</td>
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: left">
+                    <asp:DropDownList ID="cmbBranch" runat="server" Width="328px">
+                    </asp:DropDownList></td>
+            </tr>
+            <tr id="row5">
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: right">
+                    Select&nbsp;Flat&nbsp;:&nbsp;</td>
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double; text-align: left">
+                    <asp:DropDownList ID="cmbFlat" runat="server" Width="328px">
+                    </asp:DropDownList></td>
+            </tr>
+            <tr id="row6">
+                <td style="width: 134px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    Flat&nbsp;No&nbsp;:&nbsp;</td>
+                <td style="width: 238px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    <asp:TextBox ID="txtFlatNo" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+                <td style="width: 189px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    Category&nbsp;:&nbsp;</td>
+                <td style="width: 239px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: left;">
+                    <asp:TextBox ID="txtCategory" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+            </tr>
+            <tr id="row7">
+                <td style="width: 134px; height: 21px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    Advance Paid&nbsp;:&nbsp;</td>
+                <td style="width: 238px; height: 21px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    <asp:TextBox ID="txtAdvance" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+                <td style="width: 189px; height: 21px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: right;">
+                    Already Reversed&nbsp;:&nbsp;</td>
+                <td style="width: 239px; height: 21px; border-right: thistle thin double; border-top: thistle thin double;
+                    border-left: thistle thin double; border-bottom: thistle thin double; text-align: left;">
+                    <asp:TextBox ID="txtRentAmt" runat="server" Width="232px" ReadOnly="True"></asp:TextBox></td>
+            </tr>
+            <tr id="row8">
+                <td style="border-right: #d693aa thin double; border-top: #d693aa thin double; border-left: #d693aa thin double;
+                    border-bottom: #d693aa thin double; height: 21px; text-align: center" colspan="4">
+                    <asp:Panel ID="pnRentDtl" runat="server" Width="664px">
+                    </asp:Panel>
+                </td>
+            </tr>
+            <tr id="row14">
+                <td colspan="4" style="border-right: #996699 thin double; border-top: #996699 thin double;
+                    border-left: #996699 thin double; border-bottom: #996699 thin double; text-align: center">
+                    <asp:HyperLink ID="hylReversedDtl" runat="server" Width="296px" Font-Bold="True"
+                        ForeColor="#0000C0" Font-Underline="True">View Advance Reversed Details</asp:HyperLink></td>
+            </tr>
+            <tr id="row15">
+                <td colspan="4" style="border-right: #996699 thin double; border-top: #996699 thin double;
+                    border-left: #996699 thin double; border-bottom: #996699 thin double; text-align: center">
+                    <asp:Panel ID="pnReversedDtl" runat="server" Width="664px">
+                    </asp:Panel>
+                </td>
+            </tr>
+            <tr id="row9">
+                <td colspan="2" style="border-right: #8e8ecb thin double; border-top: #8e8ecb thin double;
+                    border-left: #8e8ecb thin double; border-bottom: #8e8ecb thin double; text-align: right;">
+                    Rent&nbsp;Advance&nbsp;Adjust&nbsp;From&nbsp;Any&nbsp;Other&nbsp;Account&nbsp;:&nbsp;</td>
+                <td style="border-right: #8e8ecb thin double; border-top: #8e8ecb thin double; border-left: #8e8ecb thin double;
+                    border-bottom: #8e8ecb thin double; text-align: center; width: 189px;">
+                    <asp:RadioButton ID="radYes" runat="server" onclick="GetOtherAccount()" GroupName="radYesNo"
+                        Text="Yes" /></td>
+                <td style="border-right: #8e8ecb thin double; border-top: #8e8ecb thin double; border-left: #8e8ecb thin double;
+                    border-bottom: #8e8ecb thin double; text-align: center; width: 239px;">
+                    <asp:RadioButton ID="radNo" runat="server" onclick="GetOtherAccount()" GroupName="radYesNo"
+                        Text="No" /></td>
+            </tr>
+            <tr id="row10">
+                <td style="width: 134px; border-right: #ffccff thin double; border-top: #ffccff thin double;
+                    border-left: #ffccff thin double; border-bottom: #ffccff thin double; text-align: right;">
+                    Rent&nbsp;Account&nbsp;:&nbsp;</td>
+                <td style="width: 238px; border-right: #ffccff thin double; border-top: #ffccff thin double;
+                    border-left: #ffccff thin double; border-bottom: #ffccff thin double;">
+                    <asp:TextBox ID="txtRentAcc" runat="server" MaxLength="10"></asp:TextBox></td>
+                <td style="width: 189px; border-right: #ffccff thin double; border-top: #ffccff thin double;
+                    border-left: #ffccff thin double; border-bottom: #ffccff thin double; text-align: right;">
+                    Repairs&nbsp;&amp;&nbsp;Maintenance&nbsp;:&nbsp;</td>
+                <td style="width: 239px; border-right: #ffccff thin double; border-top: #ffccff thin double;
+                    border-left: #ffccff thin double; border-bottom: #ffccff thin double;">
+                    <asp:TextBox ID="txtRepMain" runat="server" MaxLength="10"></asp:TextBox></td>
+            </tr>
+            <tr id="row11">
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 134px; border-bottom: #ffccff thin double; text-align: right;">
+                    Water&nbsp;:&nbsp;</td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 238px; border-bottom: #ffccff thin double">
+                    <asp:TextBox ID="txtWater" runat="server" MaxLength="10"></asp:TextBox></td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 189px; border-bottom: #ffccff thin double; text-align: right;">
+                    Staff&nbsp;Account&nbsp;:&nbsp;</td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 239px; border-bottom: #ffccff thin double">
+                    <asp:TextBox ID="txtStaffAcc" runat="server" MaxLength="10"></asp:TextBox></td>
+            </tr>
+            <tr id="rowBad">
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 134px; border-bottom: #ffccff thin double; text-align: right">
+                </td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 238px; border-bottom: #ffccff thin double;text-align: right;">
+                    Bad&nbsp;Debtors&nbsp;:&nbsp;</td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 189px; border-bottom: #ffccff thin double; text-align: center">
+                    <asp:TextBox ID="txtBad" runat="server" MaxLength="10"></asp:TextBox></td>
+                <td style="border-right: #ffccff thin double; border-top: #ffccff thin double; border-left: #ffccff thin double;
+                    width: 239px; border-bottom: #ffccff thin double">
+                </td>
+            </tr>
+            <tr id="row12">
+                <td style="width: 134px">
+                </td>
+                <td style="width: 238px; border-right: #996699 thin double; border-top: #996699 thin double;
+                    border-left: #996699 thin double; border-bottom: #996699 thin double; text-align: right;">
+                    Employee&nbsp;Code&nbsp;:&nbsp;</td>
+                <td style="border-right: #996699 thin double; border-top: #996699 thin double; border-left: #996699 thin double;
+                    width: 189px; border-bottom: #996699 thin double; text-align: center;">
+                    <asp:TextBox ID="txtEmpCode" runat="server" MaxLength="7"></asp:TextBox></td>
+                <td id="col3" style="border-right: #b393b0 thin double; border-top: #b393b0 thin double;
+                    border-left: #b393b0 thin double; width: 239px; border-bottom: #b393b0 thin double">
+                    <asp:Label ID="lblEmpName" runat="server" Font-Bold="True" ForeColor="#400000"></asp:Label></td>
+            </tr>
+            <tr id="rowStaff">
+                <td style="width: 134px">
+                </td>
+                <td style="border-right: #996699 thin double; border-top: #996699 thin double; border-left: #996699 thin double;
+                    width: 238px; border-bottom: #996699 thin double; text-align: right">
+                    Amount&nbsp;:&nbsp;</td>
+                <td style="border-right: #996699 thin double; border-top: #996699 thin double; border-left: #996699 thin double;
+                    width: 189px; border-bottom: #996699 thin double; text-align: center">
+                    <asp:TextBox ID="txtStaffAmt" runat="server" MaxLength="10"></asp:TextBox></td>
+                <td style="border-top-width: thin; border-left-width: thin; border-left-color: #b393b0;
+                    border-bottom-width: thin; border-bottom-color: #b393b0; width: 239px; border-top-color: #b393b0;
+                    border-right-width: thin; border-right-color: #b393b0">
+                </td>
+            </tr>
+            <tr id="rowAdd">
+                <td style="width: 134px">
+                </td>
+                <td colspan="2" style="text-align: center; border-top-width: thin; border-left-width: thin;
+                    border-left-color: #ccccff; border-bottom-width: thin; border-bottom-color: #ccccff;
+                    border-top-color: #ccccff; border-right-width: thin; border-right-color: #ccccff;">
+                    <input id="btnAdd" style="border-right: #666699 thin double; border-top: #666699 thin double;
+                        border-left: #666699 thin double; width: 96px; border-bottom: #666699 thin double"
+                        type="button" value="ADD" onclick="return btnAdd_onclick()" /></td>
+                <td style="border-top-width: thin; border-left-width: thin; border-bottom-width: thin;
+                    width: 238px; text-align: right; border-right-width: thin">
+                </td>
+            </tr>
+            <tr id="rowPanel">
+                <td colspan="4">
+                    <asp:Panel ID="pnEmpDtl" runat="server" Width="680px" BorderColor="#804040">
+                    </asp:Panel>
+                </td>
+            </tr>
+            <tr id="row17">
+                <td colspan="2" style="border-right: #666699 thin double; border-top: #666699 thin double;
+                    border-left: #666699 thin double; border-bottom: #666699 thin double; text-align: right;">
+                    Whether&nbsp;Brokerage/Rent&nbsp;Reverse&nbsp;:&nbsp;</td>
+                <td style="border-right: #666699 thin double; border-top: #666699 thin double; border-left: #666699 thin double;
+                    width: 189px; border-bottom: #666699 thin double; text-align: center;">
+                    &nbsp;<asp:RadioButton ID="radBrRentYes" runat="server" onclick="checkRentBrokerage()"
+                        GroupName="radYN" Text="Yes" /></td><%--onclick="checkRentBrokerage()"--%>
+                <td style="border-right: #666699 thin double; border-top: #666699 thin double; border-left: #666699 thin double;
+                    width: 239px; border-bottom: #666699 thin double">
+                    <asp:RadioButton ID="radBrRentNo" runat="server" GroupName="radYN"
+                        Text="No" /></td><%--onclick="checkRentBrokerage()"--%>
+            </tr>
+            <tr id="rowReBr">
+                <td colspan="2" style="border-right: #99ccff thin double; border-top: #99ccff thin double;
+                    border-left: #99ccff thin double; border-bottom: #99ccff thin double; text-align: center">
+                    &nbsp;Brokerage&nbsp;:&nbsp;<asp:TextBox ID="txtBrokerage" runat="server" MaxLength="6" Width="104px"></asp:TextBox></td>
+                <td style="border-right: #99ccff thin double; border-top: #99ccff thin double; border-left: #99ccff thin double;
+                    border-bottom: #99ccff thin double; text-align: center" colspan="2">
+                    Rent&nbsp;:&nbsp;<asp:TextBox ID="txtRent" runat="server" MaxLength="8" Width="96px"></asp:TextBox></td>
+            </tr>
+            <tr id="rowLegal">
+                <td colspan="2" style="border-right: #669999 thin double; border-top: #669999 thin double;
+                    border-left: #669999 thin double; border-bottom: #669999 thin double; text-align: right;">
+                    Whether&nbsp;Rent&nbsp;Move&nbsp;to&nbsp;Legal&nbsp;Department&nbsp;:&nbsp;</td>
+                <td style="border-right: #669999 thin double; border-top: #669999 thin double; border-left: #669999 thin double;
+                    width: 189px; border-bottom: #669999 thin double; text-align: center;">
+                    &nbsp;<asp:RadioButton ID="radLegalYes" runat="server" GroupName="radLegalYN" Text="Yes" /></td>
+                <td style="border-right: #669999 thin double; border-top: #669999 thin double; border-left: #669999 thin double;
+                    width: 239px; border-bottom: #669999 thin double">
+                    <asp:RadioButton ID="radLegalNo" runat="server" GroupName="radLegalYN" Text="No"
+                        Checked="True" /></td>
+            </tr>
+            <tr id="row13">
+                <td style="width: 134px">
+                </td>
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double">
+                    <asp:Button ID="btnConfirm" runat="server" Text="CONFIRM" Width="72px" />&nbsp;&nbsp;
+                    &nbsp;&nbsp;
+                    <input id="btnExit" type="button" value="EXIT" style="width: 72px" onclick="return btnExit_onclick()" /></td>
+                <td style="width: 239px">
+                </td>
+            </tr>
+            <tr id="rowFinal">
+                <td style="width: 134px">
+                </td>
+                <td colspan="2" style="border-right: #999999 thin double; border-top: #999999 thin double;
+                    border-left: #999999 thin double; border-bottom: #999999 thin double">
+                    <asp:Button ID="btnReject" runat="server" Text="REJECT" Width="72px" />
+                    &nbsp; &nbsp; &nbsp;<input id="btnTerminate" type="button" value="EXIT" style="width: 72px"
+                        onclick="return btnTerminate_onclick()" /></td>
+                <td style="width: 239px">
+                </td>
+            </tr>
+        </table>
+        <cc1:ListSearchExtender ID="ListSearchExtender1" runat="server" TargetControlID="cmbBranch">
+        </cc1:ListSearchExtender>
+        <br />
+    </div>
+    <asp:HiddenField ID="hidVal" runat="server" />
+    <asp:HiddenField ID="hidFlatNo" runat="server" />
+    <asp:HiddenField ID="hidBranchId" runat="server" />
+    <asp:HiddenField ID="hidIBCTV" runat="server" />
+    <asp:HiddenField ID="hidSbTrans" runat="server" />
+    <asp:HiddenField ID="hidAdvPaid" runat="server" />
+    <asp:HiddenField ID="hidReversed" runat="server" />
+    <asp:HiddenField ID="hidEmpDtls" runat="server" />
+    <asp:HiddenField ID="hidName" runat="server" />
+    <asp:HiddenField ID="hidTempEmp" runat="server" />
+    <asp:HiddenField ID="hidEmpTotal" runat="server" />
+    <asp:HiddenField ID="hidCategory" runat="server" />
+</asp:Content>
+Imports System.Data
+Imports System.Data.OracleClient
+Partial Class Rent_Advance_Refund_rent_advance_refund_form
+    Inherits System.Web.UI.Page
+    Implements System.Web.UI.ICallbackEventHandler
+    Dim oh As New Helper.Oracle.OracleHelper
+    Dim dt, dt1, dt2 As New DataTable
+    Dim sql, sql1, sql2 As String
+    Dim userId As Integer
+    Dim retValue As String
+    Dim callBackString As String
+    Dim strToServer As New System.Text.StringBuilder
+    Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
+        Dim dep_script As String
+        dep_script = " var invoice ;invoice='" & Me.hidVal.ClientID & "';"
+        Page.ClientScript.RegisterClientScriptBlock(Me.GetType, "hid", dep_script, True)
+
+        Dim cbref As String = Page.ClientScript.GetCallbackEventReference(Me, "arg", "FromServer", "context", True)
+        Dim cbscript As String = "function ToServer (arg,context) {" & cbref & ";}"
+        Page.ClientScript.RegisterClientScriptBlock(Me.GetType, "ToServer", cbscript, True)
+        If Not IsPostBack Then
+            userId = Me.Session("user_id").ToString.Split("!")(0)
+            Me.txtBrokerage.Text = "0.00"
+            Me.txtRent.Text = "0.00"
+            sql = "select count(*) from form_accessibility where emp_id='" & userId & "' and form_id=567"
+            dt = oh.ExecuteDataSet(sql).Tables(0)
+            If (dt.Rows(0)(0) = 0) Then
+                Server.Transfer("../show_err.aspx")
+                Exit Sub
+            Else
+                sql1 = "select '-1', 'From Branch ~ From Firm ~ Amount ~ Customer ~ Request Date' from dual union all select a.ibctv_no || '~' || a.from_branch || '~' || a.from_firm || '~' || a.amount || '~' || a.sb_trans_no, d.branch_name || '  ~  ' ||e.firm_abbr || '  ~  ' ||a.amount|| '  ~  ' ||a.emp_name|| '  ~  ' ||a.pay_dt from transfer_master a, tfr_dtl b, branch_dtl_all d, firm_master e where a.ibctv_no = b.ibctv_no and a.TO_BRANCH = " & Me.Session("branch_id") & " and a.to_firm = " & Me.Session("firm_id") & " and a.receive_dt is null and a.tfr_mode = 6 and e.firm_id = a.from_firm and d.branch_id = a.from_branch and b.module_id = 111 and a.approved = 'T'"
+                dt1 = oh.ExecuteDataSet(sql1).Tables(0)
+                If (dt1.Rows.Count > 0) Then
+                    Me.cmbRefundDtl.DataSource = dt1
+                    Me.cmbRefundDtl.DataTextField = dt1.Columns(1).ColumnName
+                    Me.cmbRefundDtl.DataValueField = dt1.Columns(0).ColumnName
+                    Me.cmbRefundDtl.DataBind()
+                Else
+                    Dim c1_script As New System.Text.StringBuilder
+                    c1_script.Append("alert('No Any Advance Amount to Refund');")
+                    c1_script.Append("window.open('../home.aspx','_self');")
+                    Page.ClientScript.RegisterClientScriptBlock(Me.GetType, "client", c1_script.ToString, True)
+                End If
+
+                sql2 = "select -1, '--- SELECT ---' from dual union all select distinct t.branch_id, b.branch_name from tbl_rent_building_mst t, branch_dtl_all b where t.branch_id = b.branch_id and t.firm_id=" & Me.Session("firm_id") & " and t.status_id <> 3 order by 2"
+                dt2 = oh.ExecuteDataSet(sql2).Tables(0)
+                If (dt2.Rows.Count > 0) Then
+                    Me.cmbBranch.DataSource = dt2
+                    Me.cmbBranch.DataTextField = dt2.Columns(1).ColumnName
+                    Me.cmbBranch.DataValueField = dt2.Columns(0).ColumnName
+                    Me.cmbBranch.DataBind()
+                End If
+            End If
+        End If
+        Me.cmbRefundDtl.Attributes.Add("onchange", "return GetRefundDtls()")
+        Me.cmbRentType.Attributes.Add("onchange", "return GetRentBranches()")
+        Me.cmbBranch.Attributes.Add("onchange", "return GetFlatList()")
+        Me.cmbFlat.Attributes.Add("onchange", "return GetFlatDetails()")
+        Me.txtStaffAcc.Attributes.Add("onchange", "return GetEmployee()")
+        Me.txtRentAcc.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtRepMain.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtWater.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtStaffAcc.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtStaffAmt.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtEmpCode.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+        Me.txtEmpCode.Attributes.Add("onchange", "return GetEmployeeName()")
+        Me.btnConfirm.Attributes.Add("onclick", "return btnConfirmOnclick()")
+        Me.hylReversedDtl.Attributes.Add("onclick", "return viewReversedDtl()")
+        Me.btnReject.Attributes.Add("onclick", "return btnRejectOnclick()")
+        Me.txtRent.Attributes.Add("onblur", "return checkAmount()")
+        Me.txtBrokerage.Attributes.Add("onblur", "return checkAmount()")
+        Me.txtBad.Attributes.Add("onKeyPress", "return IsNumberKey(event)")
+    End Sub
+
+    Public Function GetCallbackResult() As String Implements System.Web.UI.ICallbackEventHandler.GetCallbackResult
+        Return callBackString
+    End Function
+
+    Public Sub RaiseCallbackEvent(ByVal eventArgument As String) Implements System.Web.UI.ICallbackEventHandler.RaiseCallbackEvent
+        Dim DataString() As String = eventArgument.ToString.Split("^")
+        Dim sql, sql1, sql2, sql3, sql5, sql6, sql7, sql8 As String
+        Dim dt, dt1, dt2, dt3, dt5, dt6, dt7, dt8 As DataTable
+        Dim dr As DataRow
+        Select Case DataString(0)
+            Case 1
+                Dim arr() As String = DataString(1).Split("~")
+                sql = "select d.branch_name, e.firm_abbr, a.amount, a.emp_name, a.pay_dt from transfer_master a, tfr_dtl b, branch_dtl_all d, firm_master e where a.ibctv_no = b.ibctv_no and a.TO_BRANCH = " & Me.Session("branch_id") & " and a.to_firm = " & Me.Session("firm_id") & " and a.receive_dt is null and a.tfr_mode = 6 and e.firm_id = a.from_firm and d.branch_id = a.from_branch and b.module_id = 111 and a.approved = 'T' and a.ibctv_no = " & arr(0) & " and a.from_branch = " & arr(1) & " and a.from_firm = " & arr(2) & " and a.amount = " & arr(3) & " and a.sb_trans_no = " & arr(4) & ""
+                dt = oh.ExecuteDataSet(sql).Tables(0)
+                If dt.Rows.Count > 0 Then
+                    strToServer.Append(dt.Rows(0)(0))
+                    strToServer.Append("®")
+                    strToServer.Append(dt.Rows(0)(1))
+                    strToServer.Append("®")
+                    strToServer.Append(dt.Rows(0)(2))
+                    strToServer.Append("®")
+                    strToServer.Append(dt.Rows(0)(3))
+                    strToServer.Append("®")
+                    strToServer.Append(Format(dt.Rows(0)(4), "dd/MMM/yyyy"))
+                    strToServer.Append("®")
+                    strToServer.Append(arr(1))
+                    strToServer.Append("®")
+                    strToServer.Append(arr(0))
+                    strToServer.Append("®")
+                    strToServer.Append(arr(4))
+                Else
+                    strToServer.Append("0")
+                End If
+            Case 2
+                If (DataString(2) = 1) Then
+                    sql2 = "select distinct t.flat_no, c.rent_category_name, nvl(t.advance_amt,0) from tbl_rent_building_mst t, tbl_rent_category c, tbl_rent_mst r, tbl_rent_advance a where t.flat_no = " & DataString(1) & " and t.status_id<>3 and t.rent_category_id = c.rent_category_id and t.flat_no = r.flat_no and r.rent_id = a.rent_id and a.status_id = 1 and t.rent_category_id = r.rent_category_id and t.status_id = r.status_id"
+                Else
+                    sql2 = "select distinct t.flat_no, c.rent_category_name, nvl(t.advance_amt,0) from tbl_rent_building_mst t, tbl_rent_category c, tbl_rent_mst r where t.flat_no = " & DataString(1) & " and t.rent_category_id = c.rent_category_id and t.flat_no = r.flat_no and t.rent_category_id = r.rent_category_id and t.status_id = r.status_id "
+                End If
+                dt2 = oh.ExecuteDataSet(sql2).Tables(0)
+                If (dt2.Rows.Count > 0) Then
+                    strToServer.Append(dt2.Rows(0)(0))
+                    strToServer.Append("®")
+                    strToServer.Append(dt2.Rows(0)(1))
+                    strToServer.Append("®")
+                    strToServer.Append(dt2.Rows(0)(2))
+                    strToServer.Append("®")
+                    sql7 = "select count(*) from rent_advance_refund t where t.flat_no= " & DataString(1) & " and t.status_id=1"
+                    dt7 = oh.ExecuteDataSet(sql7).Tables(0)
+                    If (dt7.Rows(0)(0) > 0) Then
+                        sql8 = "select sum(t.rent_advance+t.rent_account+t.water+t.rep_maintenance+t.staff_account) amount from rent_advance_refund t where t.flat_no= " & DataString(1) & " and t.status_id=1"
+                        dt8 = oh.ExecuteDataSet(sql8).Tables(0)
+                        If (dt8.Rows.Count > 0) Then
+                            strToServer.Append(dt8.Rows(0)(0))
+                        Else
+                            strToServer.Append("0")
+                        End If
+                    Else
+                        strToServer.Append("0")
+                    End If
+                    strToServer.Append("±")
+                    If (DataString(2) = 1) Then
+                        sql3 = "select r.rent_id, nvl(r.advance_amount,0),c.name from tbl_rent_building_mst t, tbl_rent_mst r, tbl_rent_advance a, customer c where t.flat_no = " & DataString(1) & " and t.status_id <> 3 and t.flat_no = r.flat_no and r.rent_id = a.rent_id and a.status_id = 1 and t.rent_category_id = r.rent_category_id and t.status_id = r.status_id and r.customer_id=c.cust_id"
+                    Else
+                        sql3 = "select r.rent_id, nvl(r.advance_amount,0),c.name from tbl_rent_building_mst t, tbl_rent_mst r,  customer c where t.flat_no = " & DataString(1) & "  and t.flat_no = r.flat_no and  t.rent_category_id = r.rent_category_id and t.status_id = r.status_id and r.customer_id=c.cust_id"
+                    End If
+                    dt3 = oh.ExecuteDataSet(sql3).Tables(0)
+                    If (dt3.Rows.Count > 0) Then
+                        For Each dr In dt3.Rows
+                            strToServer.Append(dr(0))
+                            strToServer.Append("®")
+                            strToServer.Append(dr(1))
+                            strToServer.Append("®")
+                            strToServer.Append(dr(2))
+                            strToServer.Append("¶")
+                        Next
+                    Else
+                        strToServer.Append("0")
+                    End If
+                Else
+                    strToServer.Append("0")
+                End If
+            Case 4
+                    sql5 = "select t.EMP_NAME from emp_master t, emp_firm e where t.EMP_CODE=" & DataString(1) & " and e.FIRM=" & Me.Session("firm_id") & " and t.EMP_CODE=e.EMP_CODE"
+                    dt5 = oh.ExecuteDataSet(sql5).Tables(0)
+                    If (dt5.Rows.Count > 0) Then
+                        strToServer.Append(dt5.Rows(0)(0))
+                    Else
+                        strToServer.Append("0")
+                    End If
+            Case 5
+                    sql6 = "select t.flat_no, (t.rent_advance + t.rent_account + t.water + t.rep_maintenance + t.staff_account) amount, t.enter_dt,decode(t.status_id,0,'PENDING',1,'PAID') status from rent_advance_refund t where t.flat_no =" & CInt(DataString(1)) & " and t.status_id in(0,1)"
+                    dt6 = oh.ExecuteDataSet(sql6).Tables(0)
+                    If (dt6.Rows.Count > 0) Then
+                        For Each dr In dt6.Rows
+                            strToServer.Append(dr(0))
+                            strToServer.Append("®")
+                            strToServer.Append(dr(1))
+                            strToServer.Append("®")
+                            strToServer.Append(Format(dr(2), "dd/MMM/yyyy"))
+                            strToServer.Append("®")
+                            strToServer.Append(dr(3))
+                            strToServer.Append("¶")
+                        Next
+                    Else
+                        strToServer.Append("0")
+                    End If
+            Case 6
+                    If (DataString(2) = 1) Then
+                        sql1 = "select -1, ' --- SELECT FLAT NAME --- ' from dual union all select t.flat_no, t.flat_name from tbl_rent_building_mst t where t.status_id <> 3 and t.branch_id = " & DataString(1) & " and t.firm_id=" & Me.Session("firm_id") & " and t.rent_category_id in(1,11,12) order by 2"
+                    Else
+                        sql1 = "select -1, ' --- SELECT FLAT NAME --- ' from dual union all select t.flat_no, t.flat_name from tbl_rent_building_mst t where  t.branch_id = " & DataString(1) & " and t.firm_id=" & Me.Session("firm_id") & " and t.rent_category_id not in(1,11,12) order by 2"
+                    End If
+
+                    dt1 = oh.ExecuteDataSet(sql1).Tables(0)
+                    If dt1.Rows.Count > 1 Then
+                        For Each dr In dt1.Rows
+                            strToServer.Append(dr(0))
+                            strToServer.Append("®")
+                            strToServer.Append(dr(1))
+                            strToServer.Append("¶")
+                        Next
+                    Else
+                        strToServer.Append("0")
+                    End If
+        End Select
+        callBackString = strToServer.ToString
+    End Sub
+
+    Protected Sub btnConfirm_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnConfirm.Click
+        Dim msg As String
+        Dim pr(21) As OracleParameter
+        Try
+            pr(0) = New OracleParameter("flatNo", OracleType.Number, 8)
+            pr(0).Value = CInt(Me.hidFlatNo.Value)
+            pr(1) = New OracleParameter("rentCatgry", OracleType.Number, 8)
+            pr(1).Value = CInt(Me.hidCategory.Value)
+            pr(2) = New OracleParameter("branchId", OracleType.Number, 8)
+            pr(2).Value = CInt(Me.cmbBranch.SelectedValue)
+            pr(3) = New OracleParameter("firmId", OracleType.Number, 8)
+            pr(3).Value = Me.Session("firm_id")
+            pr(4) = New OracleParameter("refundAmt", OracleType.Number, 20, 2)
+            pr(4).Value = Me.hidVal.Value
+            If (Me.radYes.Checked = True) Then
+                pr(5) = New OracleParameter("rentAcc", OracleType.Number, 20, 2)
+                pr(5).Value = Me.txtRentAcc.Text
+                pr(6) = New OracleParameter("repMainten", OracleType.Number, 20, 2)
+                pr(6).Value = Me.txtRepMain.Text
+                pr(7) = New OracleParameter("water", OracleType.Number, 20, 2)
+                pr(7).Value = Me.txtWater.Text
+                pr(8) = New OracleParameter("staffAcc", OracleType.Number, 20, 2)
+                pr(8).Value = Me.txtStaffAcc.Text
+                If (Me.txtStaffAcc.Text = 0) Then
+                    pr(9) = New OracleParameter("empCode", OracleType.VarChar, 4000)
+                    pr(9).Value = 0
+                Else
+                    pr(9) = New OracleParameter("empCode", OracleType.VarChar, 4000)
+                    pr(9).Value = Me.hidEmpDtls.Value
+                End If
+                pr(21) = New OracleParameter("baddebt", OracleType.Number, 20, 2)
+                pr(21).Value = Me.txtBad.Text
+            Else
+                pr(5) = New OracleParameter("rentAcc", OracleType.Number, 8)
+                pr(5).Value = 0
+                pr(6) = New OracleParameter("repMainten", OracleType.Number, 8)
+                pr(6).Value = 0
+                pr(7) = New OracleParameter("water", OracleType.Number, 8)
+                pr(7).Value = 0
+                pr(8) = New OracleParameter("staffAcc", OracleType.Number, 8)
+                pr(8).Value = 0
+                pr(9) = New OracleParameter("empCode", OracleType.Number, 8)
+                pr(9).Value = 0
+                pr(21) = New OracleParameter("baddebt", OracleType.Number, 8)
+                pr(21).Value = 0
+            End If
+            pr(10) = New OracleParameter("adjustAcc", OracleType.Number, 8)
+            If (Me.radYes.Checked = True) Then
+                pr(10).Value = 1
+            Else
+                pr(10).Value = 0
+            End If
+            pr(11) = New OracleParameter("enterBy", OracleType.Number, 8)
+            pr(11).Value = Me.Session("user_id").ToString.Split("!")(0)
+            pr(12) = New OracleParameter("ibctvNo", OracleType.Number, 8)
+            pr(12).Value = Me.hidIBCTV.Value
+            pr(13) = New OracleParameter("sbTransNo", OracleType.Number, 8)
+            pr(13).Value = Me.hidSbTrans.Value
+            pr(14) = New OracleParameter("rent", OracleType.Number, 10)
+            pr(14).Value = CInt(Me.txtRent.Text)
+            pr(15) = New OracleParameter("broker", OracleType.Number, 10)
+            pr(15).Value = CInt(Me.txtBrokerage.Text)
+            pr(16) = New OracleParameter("advPaid", OracleType.Number, 20, 2)
+            pr(16).Value = Me.hidAdvPaid.Value
+            pr(17) = New OracleParameter("advReversed", OracleType.Number, 20, 2)
+            pr(17).Value = Me.hidReversed.Value
+            pr(18) = New OracleParameter("confStatus", OracleType.Number, 2)
+            pr(18).Value = 1
+            pr(19) = New OracleParameter("isLegal", OracleType.Number, 2)
+            If (Me.radLegalYes.Checked = True) Then
+                pr(19).Value = 1
+            ElseIf (Me.radLegalNo.Checked = True) Then
+                pr(19).Value = 0
+            End If
+            pr(20) = New OracleParameter("errMsg", OracleType.VarChar, 250)
+            pr(20).Direction = ParameterDirection.Output
+            oh.ExecuteNonQuery("rent_advance_refund_confirm", pr)
+            msg = pr(20).Value
+        Catch ex As Exception
+            msg = ex.Message
+        End Try
+        Dim c1_script As New System.Text.StringBuilder
+        c1_script.Append("alert('" & msg & "');")
+        c1_script.Append("window.open('../home.aspx','_self');")
+        Page.ClientScript.RegisterClientScriptBlock(Me.GetType, "client", c1_script.ToString, True)
+    End Sub
+
+    Protected Sub btnReject_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnReject.Click
+        Dim msg As String
+        Dim arrRefund() As String
+        Dim ibctvNo, fromBranch, fromFirm, Amount, sbTransNo As Integer
+        Dim pr(9) As OracleParameter
+        arrRefund = Me.cmbRefundDtl.SelectedValue.Split("~")
+        ibctvNo = arrRefund(0)
+        fromBranch = arrRefund(1)
+        fromFirm = arrRefund(2)
+        Amount = arrRefund(3)
+        sbTransNo = arrRefund(4)
+        Dim empcode() As String = Session("user_id").ToString.Split("!")
+        Try
+            pr(0) = New OracleParameter("fromBranch", OracleType.Number)
+            pr(0).Value = CInt(fromBranch)
+            pr(1) = New OracleParameter("fromFirm", OracleType.Number)
+            pr(1).Value = CInt(fromFirm)
+            pr(2) = New OracleParameter("refundAmt", OracleType.Number)
+            pr(2).Value = CInt(Me.hidVal.Value)
+            pr(3) = New OracleParameter("ibctvNo", OracleType.Number)
+            pr(3).Value = CInt(Me.hidIBCTV.Value)
+            pr(4) = New OracleParameter("sbTransNo", OracleType.Number)
+            pr(4).Value = CInt(Me.hidSbTrans.Value)
+            pr(5) = New OracleParameter("branchId", OracleType.Number)
+            pr(5).Value = CInt(Me.Session("branch_id"))
+            pr(6) = New OracleParameter("firmId", OracleType.Number)
+            pr(6).Value = CInt(Me.Session("firm_id"))
+            pr(7) = New OracleParameter("enterBy", OracleType.Number)
+            pr(7).Value = CInt(empcode(0))
+            pr(8) = New OracleParameter("errMsg", OracleType.VarChar, 250)
+            pr(8).Direction = ParameterDirection.Output
+            pr(9) = New OracleParameter("transId", OracleType.Number)
+            pr(9).Direction = ParameterDirection.Output
+            oh.ExecuteNonQuery("reverse_advance_refund", pr)
+            msg = pr(8).Value
+        Catch ex As Exception
+            msg = ex.Message
+        End Try
+        Dim c1_script As New System.Text.StringBuilder
+        c1_script.Append("alert('" & msg & "');")
+        c1_script.Append("window.open('../home.aspx','_self');")
+        Page.ClientScript.RegisterClientScriptBlock(Me.GetType, "client", c1_script.ToString, True)
+    End Sub
+End Class
