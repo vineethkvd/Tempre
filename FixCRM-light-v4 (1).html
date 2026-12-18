@@ -1,1 +1,338 @@
 
+using Business.Contracts;
+using Business.Helpers;
+using Business.Services;
+using DataAccess.Context;
+using DataAccess.Dto;
+using DataAccess.Dto.Request;
+using DataAccess.Dto.Response;
+using DataAccess.Entities;
+using DataAccess.Repository;
+using DotNetEnv;
+using FluentValidation;
+using ICICI_DC_WebApi.Extensions;
+using ICICI_DC_WebApi.Validators;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using NLog.Extensions.Logging;
+using System.Text;
+using System.Threading.RateLimiting;
+
+var envFilePath = Path.Combine(Directory.GetCurrentDirectory(), ".env");
+if (!File.Exists(envFilePath))
+{
+    envFilePath = Path.Combine(AppContext.BaseDirectory, ".env");
+}
+if (File.Exists(envFilePath))
+{
+    Env.Load(envFilePath);
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+});
+
+var logPath = Path.Combine(Directory.GetCurrentDirectory(), "Logs");
+NLog.GlobalDiagnosticsContext.Set("LogDirectory", logPath);
+builder.Logging.AddNLog(logPath).SetMinimumLevel(LogLevel.Trace);
+
+var permitLimit = builder.Configuration.GetValue<int>("RateLimitSettings:PermitLimit", 200);
+var windowMinutes = builder.Configuration.GetValue<int>("RateLimitSettings:WindowMinutes", 1);
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("FixedPolicy", httpContext =>
+    {
+        var walletId = httpContext.User?.Claims?.FirstOrDefault(c => c.Type == "WalletId")?.Value;
+        var ipAddress = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+
+        if (string.IsNullOrEmpty(ipAddress))
+        {
+            ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        }
+
+        var partitionKey = !string.IsNullOrEmpty(walletId) ? walletId :
+                           !string.IsNullOrEmpty(ipAddress) ? ipAddress :
+                           "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: partitionKey,
+            factory: partition => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(windowMinutes),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "ICICIDC WebApi",
+        Version = "v1"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Description = "Standard Authorization header using the Bearer scheme (\"bearer {token}\")",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+builder.Services.AddTransient<DapperContext>();
+builder.Services.AddTransient<ILoggerService, LoggerService>();
+builder.Services.AddTransient<ResDto>();
+builder.Services.AddTransient<IciciDcRepo>();
+
+var projectRootDirectory = Directory.GetCurrentDirectory();
+
+builder.Services.AddTransient<IServiceWrapper, ServiceWrapper>(provider =>
+    new ServiceWrapper(
+        provider.GetRequiredService<IciciDcRepo>(),
+        provider.GetRequiredService<DtoWrapper>(),
+        provider.GetRequiredService<ILoggerService>(),
+        provider.GetRequiredService<IConfiguration>(),
+        provider.GetRequiredService<CommonValidationHelper>(),
+        provider.GetRequiredService<CryptoHelper>(),
+        provider.GetRequiredService<IHttpClientFactory>(),
+        projectRootDirectory
+    )
+);
+
+builder.Services.AddTransient<IIciciDcService, IciciDcService>(provider =>
+    new IciciDcService(
+        provider.GetRequiredService<IciciDcRepo>(),
+        provider.GetRequiredService<IConfiguration>(),
+        provider.GetRequiredService<CryptoHelper>(),
+        provider.GetRequiredService<IHttpClientFactory>(),
+        projectRootDirectory
+    )
+);
+
+builder.Services.AddTransient<HelperWrapper>();
+builder.Services.AddTransient<DtoWrapper>();
+builder.Services.AddTransient<ErrorResponse>();
+builder.Services.AddTransient<IJwtUtils, JwtUtils>();
+builder.Services.AddTransient<IValidator<PostEncReqDto>, CommonValidators>();
+builder.Services.AddTransient<CommonValidationHelper>();
+builder.Services.AddTransient<CryptoHelper>();
+
+var jwtKey = builder.Configuration["JWT:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey))
+{
+    throw new InvalidOperationException("JWT:Key is not configured.");
+}
+
+builder.Services.AddAuthentication(x =>
+{
+    x.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    x.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+}).AddJwtBearer(o =>
+{
+    var key = Encoding.UTF8.GetBytes(jwtKey);
+    o.SaveToken = true;
+    o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = false,
+        ValidateAudience = false,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+        ClockSkew = TimeSpan.Zero,
+        IssuerSigningKey = new SymmetricSecurityKey(key)
+    };
+});
+
+builder.Services.Configure<IISOptions>(options =>
+{
+    options.AutomaticAuthentication = false;
+});
+
+var allowedOrigins = builder.Configuration
+    .GetSection("CorsSettings:AllowedOrigins")
+    .Get<string[]>()?
+    .Select(o => o.Trim().TrimEnd('/'))
+    .Where(o => !string.IsNullOrWhiteSpace(o) && !string.Equals(o, "*", StringComparison.Ordinal))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray() ?? Array.Empty<string>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("MyPolicy", policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                .WithHeaders(
+                    "Content-Type",
+                    "Authorization",
+                    "Accept",
+                    "X-Requested-With",
+                    "X-CSRF-Token",
+                    "X-Api-Version",
+                    "Accept-Version",
+                    "Accept-Encoding")
+                .AllowCredentials();
+        }
+    });
+});
+
+builder.Services.AddHttpClient();
+
+builder.Services.AddControllers()
+    .AddNewtonsoftJson(x =>
+    x.SerializerSettings.ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore);
+
+var app = builder.Build();
+
+app.UseMiddleware<CorsMiddleWare>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "ICICI_DC_Api V1.0");
+    });
+}
+
+app.UseRouting();
+app.UseCors("MyPolicy");
+app.UseMiddleware<ExceptionMiddleWare>();
+app.UseAuthentication();
+app.UseRateLimiter();
+app.UseMiddleware<JwtMiddleWareExtension>();
+app.UseAuthorization();
+app.MapControllers();
+app.Run();
+
+
+
+  using Business.Contracts;
+using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
+using System;
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
+using System.Text;
+
+namespace Business.Services
+{
+    public class JwtUtils : IJwtUtils
+    {
+        private readonly IConfiguration _configuration;
+        private readonly ILoggerService _logger;
+
+        public JwtUtils(IConfiguration configuration, ILoggerService loggerservice)
+        {
+            _configuration = configuration;
+            _logger = loggerservice;
+        }
+
+        public int? ValidateToken(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return null;
+            }
+
+            var jwtKey = _configuration["JWT:Key"];
+            if (string.IsNullOrWhiteSpace(jwtKey))
+            {
+                _logger.LogError("Token validation failed: JWT:Key is missing.");
+                return null;
+            }
+
+            try
+            {
+                var tokenHandler = new JwtSecurityTokenHandler();
+                var key = Encoding.UTF8.GetBytes(jwtKey);
+
+                tokenHandler.ValidateToken(token, new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(key),
+                    ValidateIssuer = false,
+                    ValidateAudience = false,
+                    ValidateLifetime = true,
+                    ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
+                    ClockSkew = TimeSpan.Zero
+                }, out SecurityToken validatedToken);
+
+                if (validatedToken is not JwtSecurityToken jwtToken)
+                {
+                    _logger.LogError("Token validation failed: validated token is not a JWT.");
+                    return null;
+                }
+
+                var walletIdClaim = jwtToken.Claims.FirstOrDefault(x => x.Type == "WalletId")?.Value;
+
+                if (string.IsNullOrWhiteSpace(walletIdClaim))
+                {
+                    _logger.LogError("Token validation failed: 'WalletId' claim is missing.");
+                    return null;
+                }
+
+                if (int.TryParse(walletIdClaim, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedWalletId))
+                {
+                    return parsedWalletId;
+                }
+
+                _logger.LogError("Token validation failed: 'WalletId' claim is not a valid integer.");
+                return null;
+            }
+            catch (SecurityTokenExpiredException)
+            {
+                _logger.LogError("Token validation failed: token has expired.");
+                return null;
+            }
+            catch (SecurityTokenException ex)
+            {
+                _logger.LogError($"Token validation failed: {ex.GetType().Name}.");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Token processing error: {ex.GetType().Name}.");
+                return null;
+            }
+        }
+    }
+}
+  
+
+
+  
