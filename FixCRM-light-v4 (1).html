@@ -1,1 +1,309 @@
 
+else if (flag == "SAVE_NEW_BRANCH_AUDIT")
+{
+    if (string.IsNullOrWhiteSpace(pagevalue))
+    {
+        response = new
+        {
+            result = new[] { new { status = "0", msg = "No rows inserted" } },
+            errorMsg = "Payload is empty",
+            errorStat = "EMPTY_PAYLOAD"
+        };
+    }
+    else
+    {
+        static string? GetCol(string[] cols, int index) =>
+            cols.Length > index && !string.IsNullOrWhiteSpace(cols[index])
+                ? cols[index].Trim()
+                : null;
+
+        static byte[]? ParseBase64Image(string? rawBase64)
+        {
+            if (string.IsNullOrWhiteSpace(rawBase64))
+            {
+                return null;
+            }
+
+            var clean = rawBase64.Trim();
+            if (clean.Equals("null", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var commaIndex = clean.IndexOf(',');
+            if (clean.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && commaIndex >= 0)
+            {
+                clean = clean[(commaIndex + 1)..].Trim();
+            }
+
+            return string.IsNullOrEmpty(clean) ? null : Convert.FromBase64String(clean);
+        }
+
+        try
+        {
+            var rawRows = pagevalue
+                .Split('!', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            var items = new List<(string BranchId, int ClassId, int QueId, string AuditorEmp, string AuditorRemarks, int RespStatus, byte[]? RectifyImage)>(rawRows.Length);
+            var seenKeys = new HashSet<(string BranchId, int ClassId, int QueId)>();
+            var branchIds = new HashSet<string>(StringComparer.Ordinal);
+            var batchPairs = new HashSet<(string BranchId, int ClassId)>();
+            string? validationError = null;
+
+            for (int j = 0; j < rawRows.Length; j++)
+            {
+                var cleanRow = rawRows[j].Replace("\n", "").Replace("\r", "").Trim();
+                if (string.IsNullOrEmpty(cleanRow))
+                {
+                    continue;
+                }
+
+                var cols = cleanRow.Split('~');
+                if (cols.Length < 6)
+                {
+                    validationError = $"Row {j + 1} has only {cols.Length} columns; expected at least 6";
+                    break;
+                }
+
+                var branchId = GetCol(cols, 0);
+                var rawClassId = GetCol(cols, 1);
+                var rawQueId = GetCol(cols, 2);
+                var auditorEmp = GetCol(cols, 3);
+                var auditorRemarks = GetCol(cols, 4) ?? string.Empty;
+                var rawRespStatus = GetCol(cols, 5);
+                var rawImage = GetCol(cols, 6);
+
+                if (branchId == null)
+                {
+                    validationError = $"Row {j + 1} is missing Branch ID";
+                    break;
+                }
+
+                if (auditorEmp == null)
+                {
+                    validationError = $"Row {j + 1} is missing Auditor Employee ID";
+                    break;
+                }
+
+                if (!int.TryParse(rawClassId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int classId))
+                {
+                    validationError = $"Row {j + 1} has invalid Class ID: {rawClassId}";
+                    break;
+                }
+
+                if (!int.TryParse(rawQueId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int queId))
+                {
+                    validationError = $"Row {j + 1} has invalid Question ID: {rawQueId}";
+                    break;
+                }
+
+                if (!int.TryParse(rawRespStatus, NumberStyles.Integer, CultureInfo.InvariantCulture, out int respStatus))
+                {
+                    validationError = $"Row {j + 1} has invalid Response Status: {rawRespStatus}";
+                    break;
+                }
+
+                if (!seenKeys.Add((branchId, classId, queId)))
+                {
+                    validationError = $"Duplicate question {queId} for Branch ID {branchId} (Category {classId}) in payload";
+                    break;
+                }
+
+                byte[]? imageBytes;
+                try
+                {
+                    imageBytes = ParseBase64Image(rawImage);
+                }
+                catch (FormatException)
+                {
+                    validationError = $"Row {j + 1} has an invalid Base64 image";
+                    break;
+                }
+
+                branchIds.Add(branchId);
+                batchPairs.Add((branchId, classId));
+                items.Add((branchId, classId, queId, auditorEmp, auditorRemarks, respStatus, imageBytes));
+            }
+
+            if (validationError != null)
+            {
+                response = new
+                {
+                    result = new[] { new { status = "0", msg = validationError } },
+                    errorMsg = validationError,
+                    errorStat = "VALIDATION_ERROR"
+                };
+            }
+            else if (items.Count == 0)
+            {
+                response = new
+                {
+                    result = new[] { new { status = "0", msg = "No rows inserted" } },
+                    errorMsg = "No valid rows found",
+                    errorStat = "EMPTY_PAYLOAD"
+                };
+            }
+            else
+            {
+                if (connection.State != ConnectionState.Open)
+                {
+                    connection.Open();
+                }
+
+                (string BranchId, int ClassId)? existingPair = null;
+                const int oracleInLimit = 900;
+
+                foreach (var chunk in branchIds.Chunk(oracleInLimit))
+                {
+                    var foundPairs = await connection.QueryAsync<dynamic>(
+                        @"SELECT DISTINCT BRANCH_ID, CLASS_ID
+                          FROM TBL_BRANCH_AUDIT_DTL_NEW_BRANCH
+                          WHERE BRANCH_ID IN :BranchIds",
+                        new { BranchIds = chunk });
+
+                    foreach (var row in foundPairs)
+                    {
+                        string? dbBranchId = row.BRANCH_ID?.ToString()?.Trim();
+                        if (!string.IsNullOrEmpty(dbBranchId) && row.CLASS_ID != null)
+                        {
+                            int dbClassId = Convert.ToInt32(row.CLASS_ID);
+                            if (batchPairs.Contains((dbBranchId, dbClassId)))
+                            {
+                                existingPair = (dbBranchId, dbClassId);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (existingPair != null)
+                    {
+                        break;
+                    }
+                }
+
+                if (existingPair != null)
+                {
+                    var duplicateMsg = $"Branch ID {existingPair.Value.BranchId} (Category {existingPair.Value.ClassId}) already exists in the audit table";
+                    response = new
+                    {
+                        result = new[] { new { status = "0", msg = duplicateMsg } },
+                        errorMsg = duplicateMsg,
+                        errorStat = "DUPLICATE_AUDIT"
+                    };
+                }
+                else
+                {
+                    var now = DateTime.Now;
+                    var batchDate = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
+
+                    const string insertSql = @"INSERT INTO TBL_BRANCH_AUDIT_DTL_NEW_BRANCH (
+                        BRANCH_ID,
+                        AUDITOR_EMP,
+                        CLASS_ID,
+                        QUE_ID,
+                        RESP_STATUS,
+                        WF_STATUS,
+                        AUDITOR_REMARKS,
+                        RECTIFY_IMAGE,
+                        MAX_POINTS,
+                        AWARDED_PTS,
+                        CREATED_DATE
+                    )
+                    SELECT
+                        inp.branch_id,
+                        inp.auditor_emp,
+                        inp.class_id,
+                        inp.que_id,
+                        inp.resp_status,
+                        CASE WHEN inp.resp_status = 1 THEN 0 ELSE 1 END,
+                        inp.auditor_remarks,
+                        inp.rectify_image,
+                        NVL(pts.calc_pts, 10),
+                        CASE WHEN inp.resp_status = 1 THEN NVL(pts.calc_pts, 10) ELSE 0 END,
+                        inp.batch_date
+                    FROM (
+                        SELECT
+                            :BranchId AS branch_id,
+                            :AuditorEmp AS auditor_emp,
+                            :ClassId AS class_id,
+                            :QueId AS que_id,
+                            :RespStatus AS resp_status,
+                            :AuditorRemarks AS auditor_remarks,
+                            :RectifyImage AS rectify_image,
+                            :BatchDate AS batch_date
+                        FROM DUAL
+                    ) inp
+                    LEFT JOIN (
+                        SELECT
+                            CLASS_ID,
+                            QUE_ID,
+                            MAX(CASE PRIORITY_ID
+                                WHEN 1 THEN 5
+                                WHEN 2 THEN 10
+                                WHEN 3 THEN 15
+                                ELSE 10
+                            END) AS calc_pts
+                        FROM TBL_BRANCH_OPENING_CHECKLIST
+                        GROUP BY CLASS_ID, QUE_ID
+                    ) pts ON pts.CLASS_ID = inp.class_id AND pts.QUE_ID = inp.que_id";
+
+                    var parameters = items.Select(item => new
+                    {
+                        item.BranchId,
+                        item.AuditorEmp,
+                        item.ClassId,
+                        item.QueId,
+                        item.RespStatus,
+                        item.AuditorRemarks,
+                        item.RectifyImage,
+                        BatchDate = batchDate
+                    }).ToList();
+
+                    const string selectSummarySql = @"SELECT
+                        '1' AS status,
+                        :InsertedCount || ' Rows Saved' AS msg,
+                        NVL(TO_CHAR(d.CLASS_ID), 'TOTAL') AS page_class_id,
+                        SUM(NVL(d.max_points, 0)) AS total_max_pts,
+                        SUM(NVL(d.awarded_pts, 0)) AS total_awarded_pts,
+                        ROUND((SUM(NVL(d.awarded_pts, 0)) / NULLIF(SUM(NVL(d.max_points, 0)), 0)) * 100, 2) AS score_percentage
+                    FROM TBL_BRANCH_AUDIT_DTL_NEW_BRANCH d
+                    WHERE d.BRANCH_ID IN :BranchIds
+                      AND d.CREATED_DATE = :BatchDate
+                    GROUP BY ROLLUP(d.CLASS_ID)
+                    ORDER BY d.CLASS_ID NULLS LAST";
+
+                    using var transaction = connection.BeginTransaction();
+                    int insertedCount = await connection.ExecuteAsync(insertSql, parameters, transaction: transaction);
+
+                    var resultList = (await connection.QueryAsync<dynamic>(
+                        selectSummarySql,
+                        new
+                        {
+                            InsertedCount = insertedCount,
+                            BranchIds = branchIds.ToArray(),
+                            BatchDate = batchDate
+                        },
+                        transaction: transaction)).ToList();
+
+                    transaction.Commit();
+
+                    response = new
+                    {
+                        result = resultList,
+                        errorMsg = (string?)null,
+                        errorStat = (string?)null
+                    };
+                }
+            }
+        }
+        catch (Exception)
+        {
+            response = new
+            {
+                result = new[] { new { status = "0", msg = "An error occurred while saving the branch audit" } },
+                errorMsg = "An error occurred while saving the branch audit",
+                errorStat = "SERVER_ERROR"
+            };
+        }
+    }
+}
