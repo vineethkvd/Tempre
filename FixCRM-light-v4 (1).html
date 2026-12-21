@@ -1,1 +1,70 @@
 
+using System;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+
+namespace ICICI_DC_WebApi.Extensions
+{
+    public class CorsMiddleWare
+    {
+        private readonly RequestDelegate _next;
+        private readonly IWebHostEnvironment _env;
+
+        public CorsMiddleWare(RequestDelegate next, IWebHostEnvironment env)
+        {
+            _next = next;
+            _env = env;
+        }
+
+        public async Task Invoke(HttpContext context)
+        {
+            if (_env.IsDevelopment() && context.Request.Path.StartsWithSegments("/swagger"))
+            {
+                await _next(context);
+                return;
+            }
+
+            var nonceBytes = new byte[16];
+            RandomNumberGenerator.Fill(nonceBytes);
+            var nonce = Convert.ToBase64String(nonceBytes);
+            context.Items["CspNonce"] = nonce;
+
+            context.Response.OnStarting(() =>
+            {
+                var headers = context.Response.Headers;
+
+                headers.Remove("X-Powered-By");
+                headers.Remove("Server");
+
+                var isHttps = context.Request.IsHttps ||
+                              string.Equals(context.Request.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+
+                if (isHttps)
+                {
+                    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
+                }
+
+                headers["X-Frame-Options"] = "DENY";
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()";
+                headers["Cross-Origin-Embedder-Policy"] = "require-corp";
+                headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                headers["Cross-Origin-Opener-Policy"] = "same-origin";
+
+                var isHtml = context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true;
+
+                headers["Content-Security-Policy"] = isHtml
+                    ? $"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';"
+                    : "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';";
+
+                return Task.CompletedTask;
+            });
+
+            await _next(context);
+        }
+    }
+}
