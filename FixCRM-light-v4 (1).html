@@ -1,1 +1,14 @@
 
+1. Missing Security Headers
+
+
+The application does not implement Cross Origin Embedder Policy, Cross Origin Resource Policy, and Cross Origin Opener Policy headers, potentially reducing browser isolation protections.
+
+2. Weak Content Security Policy Configuration
+
+The Content Security Policy allows unsafe inline styles, weakening protection against certain content injection attacks.
+
+3. Technology Information Disclosure
+
+The application exposes server technology details through the Server and X Powered By response headers, revealing Microsoft IIS 10.0 and ASP.NET information.
+
