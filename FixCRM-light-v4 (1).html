@@ -1,1 +1,1085 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../../../../../../../../core/helpers/routes/app_route_name.dart';
+import '../../../../../../../../core/utils/config/styles/colors.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_alert_box.dart';
+import '../../../../../../../../core/utils/shared/component/widgets/custom_text.dart';
+import '../../../../../../../../features/bread_crumbs/view/bread_crumbs.dart';
+import '../controller/payment_file_download_controller.dart';
+
+class PaymentFileDownloadPage extends StatelessWidget {
+  const PaymentFileDownloadPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isTablet = size.width >= 900;
+
+    return ChangeNotifierProvider(
+      create: (_) => PaymentFileDownloadController()..loadInitialData(),
+      child: Consumer<PaymentFileDownloadController>(
+        builder: (context, provider, _) {
+          if (provider.alertMessage != null) {
+            final msg = provider.alertMessage!;
+            final authErr = provider.isAuthError;
+            final sessionErr = provider.isSessionExpired;
+            provider.clearAlert();
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              CustomAlertDialog.showCustomAlertDialog(
+                context: context,
+                title: "Alert",
+                message: msg,
+                clearAction: () {
+                  Navigator.of(context).pop();
+                  if (authErr) {
+                    context.goNamed(RoutesName.home);
+                  } else if (sessionErr) {
+                    context.goNamed(RoutesName.session_expires);
+                  }
+                },
+              );
+            });
+          }
+
+          return Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: SelectionArea(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const BreadCrumbs(title: 'PAYMENT FILE DOWNLOAD'),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColor.primaryColor.withValues(
+                                  alpha: 0.7,
+                                ),
+                                border: Border.all(
+                                  width: 1,
+                                  color: AppColor.dividerColor,
+                                ),
+                                borderRadius: BorderRadius.circular(8.0),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withValues(alpha: 0.5),
+                                    spreadRadius: 2,
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8.0),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          onPressed: () => context.pop(),
+                                          icon: const Icon(
+                                            Icons.arrow_back,
+                                            color: AppColor.drawerColor,
+                                            size: 24,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildMainCard(
+                                      context,
+                                      provider,
+                                      isTablet,
+                                      size,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (provider.isLoadingInitialData || provider.isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      height: size.height,
+                      width: size.width,
+                      child: const Center(
+                        child: SizedBox(
+                          height: 30,
+                          width: 30,
+                          child: CircularProgressIndicator(color: Colors.blue),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainCard(
+    BuildContext context,
+    PaymentFileDownloadController provider,
+    bool isTablet,
+    Size size,
+  ) {
+    return Container(
+      width: isTablet ? size.width * 0.8 : size.width * 0.94,
+      decoration: BoxDecoration(
+        color: AppColor.cardItem,
+        border: Border.all(width: 1, color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(8.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.5),
+            spreadRadius: 2,
+            blurRadius: 5,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 45,
+            decoration: const BoxDecoration(
+              color: AppColor.drawerColor,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(8.0),
+                topRight: Radius.circular(8.0),
+              ),
+            ),
+            child: const Center(
+              child: CustomText(
+                text: 'MANUAL PAYMENT FILE DOWNLOAD',
+                fontSize: 14,
+                fontFamily: 'poppinsSemiBold',
+                color: AppColor.primaryColor,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDDDFDC),
+                border: Border.all(width: 1, color: AppColor.dividerColor),
+                borderRadius: BorderRadius.circular(8.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF939393),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 24,
+                      children: [
+                        _buildRadioOption(
+                          'Disbursement',
+                          1,
+                          provider.moduleCategory,
+                          provider.updateLoanCategory,
+                          disabled: !provider.isDisbursementEnabled,
+                        ),
+                        _buildRadioOption(
+                          'Others',
+                          2,
+                          provider.moduleCategory,
+                          provider.updateLoanCategory,
+                          disabled: !provider.isOthersEnabled,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFBDBDBD),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 24,
+                      children: [
+                        _buildRadioOption(
+                          'IMPS',
+                          1,
+                          provider.payMode,
+                          provider.updatePayMode,
+                          disabled: !provider.isImpsEnabled,
+                        ),
+                        _buildRadioOption(
+                          'NEFT/RTGS',
+                          2,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                        _buildRadioOption(
+                          'Direct Credit',
+                          3,
+                          provider.payMode,
+                          provider.updatePayMode,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (provider.payMode != null) ...[
+                    const SizedBox(height: 16),
+                    _buildSearchBar(provider, isTablet),
+                    const SizedBox(height: 12),
+                    _buildFileSummaryTable(context, provider),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(
+    PaymentFileDownloadController provider,
+    bool isTablet,
+  ) {
+    final totalCount = provider.fileSummaryList.length;
+    final filteredCount = provider.filteredFileSummaryList.length;
+
+    final searchField = Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: TextField(
+        controller: provider.searchCtrl,
+        onChanged: provider.updateSearchQuery,
+        style: const TextStyle(
+          fontSize: 12,
+          fontFamily: 'poppinsRegular',
+          color: Colors.black,
+        ),
+        decoration: InputDecoration(
+          hintText: 'Search by File Name, Batch No, Count, or Amount',
+          hintStyle: const TextStyle(
+            fontSize: 11,
+            fontFamily: 'poppinsRegular',
+            color: Colors.black45,
+          ),
+          prefixIcon: const Icon(
+            Icons.search,
+            size: 18,
+            color: Color(0xFF33475C),
+          ),
+          suffixIcon: provider.searchQuery.isNotEmpty
+              ? IconButton(
+                  onPressed: provider.clearSearch,
+                  icon: const Icon(
+                    Icons.close,
+                    size: 16,
+                    color: Colors.black54,
+                  ),
+                  splashRadius: 16,
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 9,
+          ),
+          border: InputBorder.none,
+          isDense: true,
+        ),
+      ),
+    );
+
+    final countLabel = totalCount > 0
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: AppColor.dividerColor),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: CustomText(
+              text: 'Showing $filteredCount of $totalCount',
+              fontSize: 11,
+              fontFamily: 'poppinsSemiBold',
+              color: const Color(0xFF33475C),
+            ),
+          )
+        : null;
+
+    if (isTablet) {
+      return Row(
+        children: [
+          SizedBox(width: 360, child: searchField),
+          const Spacer(),
+          if (countLabel != null) countLabel,
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        searchField,
+        if (countLabel != null) ...[
+          const SizedBox(height: 8),
+          countLabel,
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFileSummaryTable(
+    BuildContext context,
+    PaymentFileDownloadController provider,
+  ) {
+    final rows = provider.filteredFileSummaryList;
+    final emptyMessage = provider.searchQuery.trim().isNotEmpty
+        ? 'No matching files found'
+        : 'No files available';
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColor.dividerColor),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 820),
+          child: DataTable(
+            showCheckboxColumn: false,
+            headingRowColor: WidgetStateProperty.resolveWith(
+              (_) => const Color(0xFF33475C),
+            ),
+            headingTextStyle: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontFamily: 'poppinsSemiBold',
+            ),
+            dataTextStyle: const TextStyle(
+              color: Colors.black,
+              fontSize: 11,
+              fontFamily: 'poppinsRegular',
+            ),
+            border: TableBorder.all(color: AppColor.dividerColor),
+            columns: const [
+              DataColumn(label: Text('File Name')),
+              DataColumn(label: Text('Count')),
+              DataColumn(label: Text('Amount')),
+              DataColumn(label: Text('Download')),
+              DataColumn(label: Text('Downloaded Status')),
+            ],
+            rows: rows.isEmpty
+                ? [
+                    DataRow(
+                      cells: [
+                        DataCell(Text(emptyMessage)),
+                        const DataCell(Text('-')),
+                        const DataCell(Text('-')),
+                        const DataCell(Text('-')),
+                        const DataCell(Text('-')),
+                      ],
+                    ),
+                  ]
+                : rows.map((row) {
+                    final fileName = row['FILE_NAME']?.toString() ?? '';
+                    final batchNumber = row['BATCH_NO']?.toString() ?? '';
+                    final bool? selectedStatus =
+                        provider.rowDownloadSelections[batchNumber];
+
+                    return DataRow(
+                      cells: [
+                        DataCell(Text(fileName)),
+                        DataCell(Text(row['TOTAL_COUNT']?.toString() ?? '0')),
+                        DataCell(
+                          Text(row['TOTAL_AMOUNT']?.toString() ?? '0.00'),
+                        ),
+                        DataCell(
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1D334A),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: const Size(105, 30),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                            onPressed: () => provider.downloadFile(
+                              context,
+                              fileName: fileName,
+                              batchNumber: batchNumber,
+                            ),
+                            icon: const Icon(Icons.download_rounded, size: 15),
+                            label: const Text(
+                              'Download',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontFamily: 'poppinsSemiBold',
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildStatusRadioCellOption(
+                                label: 'Yes',
+                                value: true,
+                                groupValue: selectedStatus,
+                                onTap: () {
+                                  _showStatusConfirmDialog(
+                                    context: context,
+                                    provider: provider,
+                                    batchNumber: batchNumber,
+                                    newStatus: true,
+                                    fileName: fileName,
+                                  );
+                                },
+                              ),
+                              const SizedBox(width: 12),
+                              _buildStatusRadioCellOption(
+                                label: 'No',
+                                value: false,
+                                groupValue: selectedStatus,
+                                onTap: () => provider.onStatusChanged(
+                                  context,
+                                  batchNumber,
+                                  false,
+                                  fileName,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showStatusConfirmDialog({
+    required BuildContext context,
+    required PaymentFileDownloadController provider,
+    required String batchNumber,
+    required bool newStatus,
+    required String fileName,
+  }) {
+    final statusLabel = newStatus ? 'Yes' : 'No';
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const CustomText(
+            text: 'Alert',
+            fontSize: 15,
+            fontFamily: 'poppinsSemiBold',
+            color: AppColor.drawerColor,
+          ),
+          content: CustomText(
+            text:
+                'Are you sure you want to update Downloaded Status to "$statusLabel" for $batchNumber?',
+            fontSize: 13,
+            fontFamily: 'poppinsRegular',
+            color: Colors.black87,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1D334A),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                provider.onStatusChanged(context, batchNumber, true, fileName);
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusRadioCellOption({
+    required String label,
+    required bool value,
+    required bool? groupValue,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Radio<bool>(
+            value: value,
+            groupValue: groupValue,
+            onChanged: (_) => onTap(),
+            activeColor: const Color(0xFF1D334A),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontFamily: 'poppinsSemiBold',
+              color: Color(0xFF1D334A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRadioOption(
+    String title,
+    int value,
+    int? groupValue,
+    Function(int) onChanged, {
+    bool disabled = false,
+  }) {
+    return InkWell(
+      onTap: disabled ? null : () => onChanged(value),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Radio<int>(
+            value: value,
+            groupValue: groupValue,
+            onChanged: disabled
+                ? null
+                : (val) {
+                    if (val != null) onChanged(val);
+                  },
+            activeColor: const Color(0xFF1D334A),
+          ),
+          CustomText(
+            text: title,
+            fontSize: 12,
+            fontFamily: 'poppinsBold',
+            color: disabled ? Colors.black38 : const Color(0xFF1D334A),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+            .import 'dart:io' as io;
+
+import 'package:excel_plus/excel_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_payment_app/core/utils/shared/component/widgets/custom_alert_box.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:universal_html/html.dart' as html;
+
+import '../../../../../../../../core/utils/shared/component/widgets/custom_toast.dart';
+import '../repository/payment_file_download_repo.dart';
+
+class PaymentFileDownloadController extends ChangeNotifier {
+  final PaymentFileDownloadRepo _api = PaymentFileDownloadRepo();
+  final TextEditingController searchCtrl = TextEditingController();
+
+  bool isLoading = false;
+  bool isLoadingInitialData = false;
+  bool _isDisposed = false;
+
+  String? alertMessage;
+  bool isAuthError = false;
+  bool isSessionExpired = false;
+
+  bool isDisbursementEnabled = false;
+  bool isOthersEnabled = false;
+  bool isImpsEnabled = false;
+
+  int? moduleCategory;
+  int? payMode;
+  String searchQuery = '';
+
+  List> fileSummaryList = [];
+  List> reportData = [];
+
+  Map<String, bool?> rowDownloadSelections = {};
+
+  List> get filteredFileSummaryList {
+    final query = searchQuery.trim().toLowerCase();
+    if (query.isEmpty) {
+      return fileSummaryList;
+    }
+
+    return fileSummaryList.where((row) {
+      final fileName = row['FILE_NAME']?.toString().toLowerCase() ?? '';
+      final batchNo = row['BATCH_NO']?.toString().toLowerCase() ?? '';
+      final count = row['TOTAL_COUNT']?.toString().toLowerCase() ?? '';
+      final amount = row['TOTAL_AMOUNT']?.toString().toLowerCase() ?? '';
+      return fileName.contains(query) ||
+          batchNo.contains(query) ||
+          count.contains(query) ||
+          amount.contains(query);
+    }).toList();
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void clearAlert() {
+    alertMessage = null;
+    isAuthError = false;
+    isSessionExpired = false;
+  }
+
+  void updateSearchQuery(String value) {
+    if (searchQuery == value) return;
+    searchQuery = value;
+    _safeNotify();
+  }
+
+  void clearSearch({bool notify = true}) {
+    searchCtrl.clear();
+    searchQuery = '';
+    if (notify) {
+      _safeNotify();
+    }
+  }
+
+  Future<void> loadInitialData() async {
+    isLoadingInitialData = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.checkAccess();
+      if (_handleUnauthorized(response)) return;
+
+      final result = _extractResultList(response);
+      if (result != null && result.isNotEmpty && result.first is Map) {
+        final firstMap = Map<String, dynamic>.from(result.first as Map);
+        if (firstMap.values.isNotEmpty &&
+            num.tryParse(firstMap.values.first.toString()) == 0) {
+          isAuthError = true;
+          alertMessage = "You are not authorized to view this page";
+          return;
+        }
+      }
+      reportData.clear();
+      await radioAccessChk();
+    } catch (e) {
+      alertMessage = "An unexpected error occurred. Please try again.";
+    } finally {
+      isLoadingInitialData = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> radioAccessChk() async {
+    final response = await _api.radioAccessChk();
+    if (_handleUnauthorized(response)) return;
+
+    final result = _extractResultList(response);
+    if (result != null && result.isNotEmpty && result.first is Map) {
+      final firstMap = Map<String, dynamic>.from(result.first as Map);
+      final accessVal = firstMap.values.isNotEmpty
+          ? int.tryParse(firstMap.values.first.toString().trim()) ?? 0
+          : 0;
+
+      if (accessVal == 1) {
+        isDisbursementEnabled = true;
+        isOthersEnabled = false;
+        isImpsEnabled = true;
+        moduleCategory = 1;
+      } else if (accessVal == 2) {
+        isDisbursementEnabled = false;
+        isOthersEnabled = true;
+        isImpsEnabled = false;
+        moduleCategory = 2;
+      } else if (accessVal == 3) {
+        isDisbursementEnabled = true;
+        isOthersEnabled = true;
+        moduleCategory = 1;
+      } else {
+        isDisbursementEnabled = false;
+        isOthersEnabled = false;
+        moduleCategory = null;
+      }
+    }
+  }
+
+  Future<void> updateLoanCategory(int value) async {
+    if (value == 1 && !isDisbursementEnabled) return;
+    if (value == 2 && !isOthersEnabled) return;
+    if (moduleCategory == value) return;
+
+    moduleCategory = value;
+    fileSummaryList.clear();
+    rowDownloadSelections.clear();
+    clearSearch(notify: false);
+    _safeNotify();
+
+    if (payMode != null) {
+      await fetchPaymentFiles();
+    }
+  }
+
+  Future<void> updatePayMode(int value) async {
+    if (payMode == value) return;
+
+    payMode = value;
+    rowDownloadSelections.clear();
+    clearSearch(notify: false);
+    _safeNotify();
+
+    if (moduleCategory != null) {
+      await fetchPaymentFiles();
+    }
+  }
+
+  Future<void> fetchPaymentFiles() async {
+    if (moduleCategory == null || payMode == null) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.getPaymentFiles(
+        moduleCategoryId: moduleCategory!,
+        payModeId: payMode!,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      final tempArray = _extractMapList(response);
+
+      final newArray = tempArray.map((e) {
+        final fileName = e['FILE_NAME']?.toString() ?? '';
+        final date = _extractDateFromFileName(fileName);
+        return {...e, 'ExtractedDate': date};
+      }).toList();
+
+      final sortedArray = List>.from(newArray)
+        ..sort((a, b) {
+          final dateA = a['ExtractedDate']?.toString() ?? '';
+          final dateB = b['ExtractedDate']?.toString() ?? '';
+          return dateB.compareTo(dateA);
+        });
+
+      fileSummaryList = sortedArray;
+      rowDownloadSelections.clear();
+    } catch (e) {
+      CustomToast.showCustomErrorToast(
+        message: "Failed to load payment file details",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  String? _extractDateFromFileName(String fileName) {
+    final parts = fileName.split('_');
+
+    if (parts.length > 1 && parts[1].length == 8) {
+      final dateStr = parts[1];
+      final day = dateStr.substring(0, 2);
+      final month = dateStr.substring(2, 4);
+      final year = dateStr.substring(4, 8);
+
+      if (int.tryParse(dateStr) != null) {
+        return '$year-$month-$day';
+      }
+    }
+    return null;
+  }
+
+  Future<void> onStatusChanged(
+    BuildContext context,
+    String batchNumber,
+    bool isYes,
+    String fileName,
+  ) async {
+    if (batchNumber.isEmpty || moduleCategory == null || payMode == null) {
+      return;
+    }
+
+    rowDownloadSelections[batchNumber] = isYes;
+    _safeNotify();
+
+    if (!isYes) return;
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      final response = await _api.updateDownloadedStatus(
+        batchNumber: batchNumber,
+        fileName: fileName,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response is Map && response['status'] == 200) {
+        if (!context.mounted) return;
+        CustomAlertDialog.showCustomAlertDialog(
+          context: context,
+          title: 'Success',
+          message: "Status updated for batch number $batchNumber",
+          cancelText: 'Ok',
+          onCancelPressed: () {},
+        );
+        await fetchPaymentFiles();
+      } else {
+        rowDownloadSelections[batchNumber] = null;
+        CustomToast.showCustomErrorToast(
+          message: "Failed to update download status",
+        );
+      }
+    } catch (e) {
+      rowDownloadSelections[batchNumber] = null;
+      CustomToast.showCustomErrorToast(
+        message: "Error updating download status",
+      );
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> downloadFile(
+    BuildContext context, {
+    required String batchNumber,
+    required String fileName,
+  }) async {
+    if (fileName.isEmpty || moduleCategory == null || payMode == null) {
+      CustomToast.showCustomErrorToast(message: "Unable to download file");
+      return;
+    }
+
+    isLoading = true;
+    reportData.clear();
+    _safeNotify();
+
+    try {
+      final response = await _api.downloadBatchFile(
+        moduleCategoryId: moduleCategory!,
+        payModeId: payMode!,
+        fileName: fileName,
+      );
+
+      if (_handleUnauthorized(response)) return;
+
+      if (response != null &&
+          response['data']?['result'] != null &&
+          response['data']?['result'] != 'No data found') {
+        final List> tempList =
+            List>.from(response['data']['result']);
+        if (tempList.isNotEmpty) {
+          for (var val in tempList) {
+            final cleanVal = {
+              for (var MapEntry(:key, :value) in val.entries)
+                if (key != '0') key: value,
+            };
+            reportData.add(cleanVal);
+          }
+          await _api.updateDownloadedStatusCount(
+            batchNumber: batchNumber,
+            fileName: fileName,
+          );
+          if (!context.mounted) return;
+          await exportToExcel(
+            context,
+            fileName: fileName.split('.').first.toString(),
+          );
+        } else {
+          CustomToast.showCustomErrorToast(
+            message: "No downloadable content found",
+          );
+        }
+
+        _safeNotify();
+      } else {
+        CustomToast.showCustomErrorToast(
+          message: "No downloadable content found",
+        );
+      }
+    } catch (e) {
+      CustomToast.showCustomErrorToast(message: "Error downloading Excel file");
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  bool _handleUnauthorized(dynamic res) {
+    if (res is Map && res['status'] == 401) {
+      isSessionExpired = true;
+      alertMessage = "Your session has expired";
+      return true;
+    }
+    return false;
+  }
+
+  List<dynamic>? _extractResultList(dynamic res) {
+    if (res is Map && res['data'] is Map && res['data']['result'] is List) {
+      return res['data']['result'] as List<dynamic>;
+    }
+    return null;
+  }
+
+  List> _extractMapList(dynamic res) {
+    final result = _extractResultList(res);
+    if (result == null) return [];
+
+    return result
+        .whereType()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> exportToExcel(
+    BuildContext context, {
+    required String fileName,
+  }) async {
+    if (reportData.isEmpty) {
+      alertMessage = "No data available to export.";
+      _safeNotify();
+      return;
+    }
+
+    isLoading = true;
+    _safeNotify();
+
+    try {
+      var excel = Excel.createExcel();
+      Sheet sheetObject = excel['Report'];
+      excel.setDefaultSheet('Report');
+
+      List<CellValue> headers = reportData.first.keys
+          .map((e) => TextCellValue(e.toUpperCase()))
+          .toList();
+      sheetObject.appendRow(headers);
+
+      for (var row in reportData) {
+        List<CellValue> cellValues = row.values
+            .map((val) => TextCellValue(val?.toString() ?? ''))
+            .toList();
+        sheetObject.appendRow(cellValues);
+      }
+
+      var fileBytes = excel.encode();
+
+      if (fileBytes != null) {
+        if (kIsWeb) {
+          final blob = html.Blob(
+            [fileBytes],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          );
+          final url = html.Url.createObjectUrlFromBlob(blob);
+          html.AnchorElement(href: url)
+            ..setAttribute("download", "$fileName.xlsx")
+            ..click();
+          html.Url.revokeObjectUrl(url);
+
+          if (!context.mounted) return;
+          CustomAlertDialog.showCustomAlertDialog(
+            context: context,
+            title: 'Success',
+            message: "Excel File Downloaded Successfully",
+            cancelText: 'Ok',
+            onCancelPressed: () {},
+          );
+        } else {
+          bool hasPermission = false;
+
+          if (io.Platform.isAndroid) {
+            hasPermission =
+                await Permission.storage.request().isGranted ||
+                await Permission.manageExternalStorage.request().isGranted;
+          } else {
+            hasPermission = true;
+          }
+
+          if (hasPermission) {
+            io.Directory? directory;
+            if (io.Platform.isAndroid) {
+              directory = await getExternalStorageDirectory();
+              directory ??= await getApplicationDocumentsDirectory();
+            } else {
+              directory = await getApplicationDocumentsDirectory();
+            }
+
+            String outputPath =
+                '${directory.path}/_Report_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+            io.File(outputPath)
+              ..createSync(recursive: true)
+              ..writeAsBytesSync(fileBytes);
+
+            alertMessage = "Excel File Saved: $outputPath";
+          } else {
+            alertMessage = "Storage permission denied. Cannot export to Excel.";
+          }
+        }
+      }
+    } catch (e) {
+      alertMessage = "Error exporting to Excel: $e";
+    } finally {
+      isLoading = false;
+      _safeNotify();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    searchCtrl.dispose();
+    super.dispose();
+  }
+}
