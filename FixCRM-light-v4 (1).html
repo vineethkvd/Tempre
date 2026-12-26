@@ -1,1 +1,554 @@
+$(window).on('load', function () {
 
+    var today = new Date();
+    var day = today.getDate();
+    var month = today.toLocaleString('default', { month: 'long' });
+    var year = today.getFullYear();
+    var formattedDate = day + '/' + month + '/' + year;
+
+    $("#FrmDt").val(formattedDate);
+    $("#ToDt").val(formattedDate);
+
+
+    $("#FrmDt").datepicker({
+        dateFormat: 'dd/MM/yy',
+        changeMonth: true,
+        changeYear: true,
+        stepMonths: true,
+        todayHighlight: true,
+        maxDate: '0',
+        onSelect: function (dateText, inst, selected) {
+
+            $("#ToDt").datepicker("option", "minDate", dateText);
+
+        },
+
+    });
+
+
+    $("#ToDt").datepicker({
+        dateFormat: 'dd/MM/yy',
+
+        changeMonth: true,
+        changeYear: true,
+        stepMonths: true,
+        todayHighlight: true,
+
+        maxDate: '0',
+        onSelect: function (dateText, inst, selected) {
+
+
+        },
+
+
+
+    }); 
+    $('#searchInput').show();
+    //VerificationReport();
+    //$('#searchInput').hide();
+    ImacReport();
+
+   
+});
+
+
+function ImacReport() {
+
+    debugger;
+
+    var FromDate = $("#FrmDt").val();
+
+    var ToDate = $("#ToDt").val();
+
+    var GetDate = FromDate + '~' + ToDate;
+
+    $('#loading').show();
+    //alert("Table Works");
+
+    var SubFlag = 'IMACReport';
+
+    $.ajax({
+        type: "POST",
+        url: "IMACReport.aspx/HelpdeskVerify",
+        data: "{QueryString:'" + SubFlag + "', PeriodDate:'" + GetDate + "'}",
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (Result) {
+
+            Res = Result.d;
+
+            ImacReportTable(Res);
+
+        },
+        error: function (jqXHR, textStatus, errorThrown, Result) {
+
+            console.log(jqXHR);
+            console.log(textStatus);
+            console.log(errorThrown);
+            alert(errorThrown);
+            $('#loading').hide();
+            return false;
+        }
+    });
+
+
+
+}
+
+function GetDateWise() {
+
+    ImacReport();
+
+}
+
+
+
+function ImacReportTable(Res) {
+
+
+
+    var valData, valData1;
+
+    valData = Res.split('Θ');
+
+    //alert(valData);
+
+    debugger;
+
+    if (Res != 0) {
+
+        $('#loading').hide();
+
+        $('#searchInput').show();
+
+        $('#tblReportDataIMAC').empty();
+
+        $('#tblReportDataIMAC').append('<thead class="bg-dark text-white" style="text-align:center;">' +
+
+            //'<th>Photo ID</th> ' +
+            '<th style="text-align:center;">S.No</th> ' +
+            '<th style="text-align:center;">AssetTag</th> ' +
+            '<th style="text-align:center;">IMAC SR</th> ' +
+            '<th style="text-align:center;">BrID</th> ' +
+            '<th style="text-align:center;">Branch</th> ' +
+
+            '<th style="text-align:center;">Region</th>' +
+            '<th style="text-align:center;">Zonal</th> ' +
+            '<th style="text-align:center;">RTSE_ID</th> ' +
+            '<th style="text-align:center;">RTSE</th> ' +
+            '<th style="text-align:center;">Date</th> ' +
+            '<th style="text-align:center;">Asset</th> ' +
+            '<th style="text-align:center;">Make</th> ' +
+            '<th style="text-align:center;">Model</th> ' +
+
+            '<th style="text-align:center;">Asset User</th> ' +
+
+            '<th style="text-align:center;">Serial</th> ' +
+            '<th style="text-align:center;">Warranty Start</th> ' +
+            '<th style="text-align:center;">Available Status</th> ' +
+            '<th style="text-align:center;">Working Condition</th> ' +
+            '<th style="text-align:center;">PO Number</th> ' +
+            '<th style="text-align:center;">PR Number</th> ' +
+
+            '<th style="text-align:center;">Recomm User</th> ' +
+            '<th style="text-align:center;">Recomm Dt</th> ' +
+            '<th style="text-align:center;">Recomm Remark</th> ' +
+
+
+
+            '<th style="text-align:center;">Verification Date</th> ' +
+            '<th style="text-align:center;">Verified Emp</th> ' +
+            '<th style="text-align:center;">Helpdesk Remark</th> ' +
+
+            //'<th style="text-align:center;">Reject</th> ' +
+
+            //'<th style="text-align:center;">Verify</th> ' +
+
+            '</thead>/<tbody class="border border-dark">');
+
+
+        for (i = 0; i < valData.length - 1; i++) {
+
+            valData1 = valData[i].split('^');
+
+            var DocName = "'" + valData1[17] + "'";
+
+            $('#tblReportDataIMAC').append('<tr>' +
+
+                '<td class="text-center">' + (i + 1) + '</td>' +
+
+                '<td>' + valData1[20] + '</td>' +
+                '<td>' + valData1[19] + '</td>' +
+
+                '<td>' + valData1[1] + '</td>' +
+                '<td>' + valData1[2] + '</td>' +
+                '<td>' + valData1[3] + '</td>' +
+                '<td>' + valData1[4] + '</td>' +
+                '<td>' + valData1[5] + '</td>' +
+                '<td>' + valData1[6] + '</td>' +
+
+                '<td>' + valData1[18] + '</td>' +
+
+                '<td>' + valData1[7] + '</td>' +
+                '<td>' + valData1[8] + '</td>' +
+                '<td>' + valData1[9] + '</td>' +
+
+                '<td>' + valData1[23] + '</td>' +
+
+                '<td>' + valData1[10] + '</td>' +
+                '<td>' + valData1[11] + '</td>' +
+                '<td>' + valData1[12] + '</td>' +
+                '<td>' + valData1[13] + '</td>' +
+                '<td>' + valData1[14] + '</td>' +
+                '<td>' + valData1[15] + '</td>' +
+
+                '<td>' + valData1[23] + '</td>' +
+                '<td>' + valData1[24] + '</td>' +
+                '<td>' + valData1[25] + '</td>' +
+
+
+
+                '<td>' + valData1[16] + '</td>' +
+                '<td>' + valData1[21] + '</td>' +
+                '<td>' + valData1[22] + '</td>' +
+
+
+                //'<td><button type="button" class="btn btn-primary" id="VerifyID" data-toggle="tooltip" title="View Document" onclick="Doc(' + valData1[0] + ',' + DocName + ');" style="border-radius:6px;width:auto" ><i class="fa fa-eye"></i></button></td>' + //photo 
+
+                //'<td><button type="button" class="btn btn-danger" id="RejectedID" data-toggle="tooltip" title="Reject" onclick="Reject(' + valData1[0] + ');" style="border-radius:6px;width:auto" ><i class="fa fa-times"></i></button></td>' + //photo                       
+
+                //'<td><button type="button" class="btn btn-success" id="VerifyID" data-toggle="tooltip" title="Verify" onclick="Verify(' + valData1[0] + ');" style="border-radius:6px;width:auto" ><i class="fa fa-check"></i></button></td>' + //photo                       
+
+
+                '</tr>');
+        }
+
+
+    }
+
+    else {
+
+        alert("No Verification Report in this Date, kindly change the date field for get report !!");
+
+        $('#loading').hide();
+
+        $('#searchInput').hide();
+
+        $('#tblReportDataIMAC').empty();
+    }
+
+
+
+
+
+
+}
+
+function searchTable() {
+    // Get the input value
+    debugger;
+    var input = document.getElementById("searchInput").value.toLowerCase();
+
+    // Get the table and table rows
+    var table = document.getElementById("tblReportDataIMAC");
+    var rows = table.getElementsByTagName("tr");
+    var count = 0;
+    // Loop through all table rows except the first one (i.e., the table head),
+    // and hide those that do not match the search query
+    for (var i = 1; i < rows.length; i++) {
+
+
+
+        var cells = rows[i].getElementsByTagName("td");
+        var found = false;
+        for (var j = 0; j < cells.length; j++) {
+            var cellText = cells[j].textContent.toLowerCase();
+            if (cellText.indexOf(input) > -1) {
+                found = true;
+                break;
+            }
+
+
+        }
+        if (found) {
+            rows[i].style.display = "";
+            count++;
+
+        } else {
+            rows[i].style.display = "none";
+        }
+
+
+    }
+
+
+    $('#RowCount').text(count + ' Rows Selected');
+
+}
+
+ 
+function excelreport() {
+
+    //window.location = "../Contract and Agreement/AgreementAllReport.aspx";
+
+    var tab_text = "<table border='2px'><tr bgcolor='#87AFC6'>";
+    var textRange; var j = 0;
+    tab = document.getElementById('tblReportDataIMAC'); // id of table
+
+    for (j = 0; j < tab.rows.length; j++) {
+
+        tab_text = tab_text + tab.rows[j].innerHTML + "</tr>";
+        tab_text = tab_text + "</tr>";
+    }
+
+
+
+
+    tab_text = tab_text + "</table>";
+    tab_text = tab_text.replace(/<A[^>]*>|<\/A>/g, "");//remove if u want links in your table
+    tab_text = tab_text.replace(/<img[^>]*>/gi, ""); // remove if u want images in your table
+    tab_text = tab_text.replace(/<input[^>]*>|<\/input>/gi, ""); // reomves input params
+
+
+
+
+    var ua = window.navigator.userAgent;
+    var msie = ua.indexOf("MSIE ");
+
+
+
+    if (msie > 0 || !!navigator.userAgent.match(/Trident.*rv\:11\./))      // If Internet Explorer
+    {
+        txtArea1.document.open("txt/html", "replace");
+        txtArea1.document.write(tab_text);
+        txtArea1.document.close();
+        txtArea1.focus();
+        sa = txtArea1.document.execCommand("SaveAs", true, "IMACReport.xls");
+    }
+    else {              //other browser not tested on IE 11
+        //sa = window.open('data:application/vnd.ms-excel,' + encodeURIComponent(tab_text));
+
+        var link = document.createElement("a");
+        link.setAttribute("href", "data:application/vnd.ms-excel," + encodeURIComponent(tab_text));
+        link.setAttribute("download", "IMACReport from " + $("#FrmDt").val() + " to " + $("#ToDt").val() + ".xls");        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+    }
+
+    return (sa);
+
+
+
+}
+
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Web;
+using System.Web.Services;
+using System.Web.UI;
+using System.Web.UI.WebControls;
+
+namespace IT_SM_Tool
+{
+    public partial class IMACReport : System.Web.UI.Page
+    {
+        protected void Page_Load(object sender, EventArgs e)
+        {
+
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string HelpdeskVerify(string QueryString, string PeriodDate)
+        {
+            string tblString = "";
+            //  string brId = HttpContext.Current.Session["branch_id"].ToString();
+            DataTable dt = new DataTable();
+
+            ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient();
+            dt = obj.GetDetails("proc_ITSM", "ITSM", "proc_rtse_purchased_item", QueryString, PeriodDate, "").Tables[0];
+            HttpContext.Current.Session["dt"] = dt;
+            if (dt.Rows.Count > 0)
+            {
+                foreach (DataRow dr in dt.Rows)
+                {
+                    tblString = tblString + 
+                        dr[0] + "^" + 
+                        dr[1] + "^" + 
+                        dr[2] + "^" + 
+                        dr[3] + "^" + 
+                        dr[4] + "^" + 
+                        dr[5] + "^" + 
+                        dr[6] + "^" + 
+                        dr[7] + "^" + 
+                        dr[8] + "^" + 
+                        dr[9] + "^" + 
+                        dr[10] + "^" + 
+                        dr[11] + "^" + 
+                        dr[12] + "^" + 
+                        dr[13] + "^" + 
+                        dr[14] + "^" + 
+                        dr[15] + "^" + 
+                        dr[16] + "^" + 
+                        dr[17] + "^" + 
+                        dr[18] + "^" +  
+                        dr[19] + "^"+  
+                        dr[20] + "^" + 
+                        dr[21] + "^" +  
+                        dr[22] + "^" + 
+
+                        dr[23] + "^" + 
+                        dr[24] + "^" + 
+                        dr[25] + "^" + 
+                        dr[26] + "^" + 
+                        
+                        "Θ";
+                }
+            }
+
+            return tblString.ToString();
+        }
+
+      
+
+    }
+}
+<%@ Page Title="" Language="C#" MasterPageFile="~/Main.Master" AutoEventWireup="true" CodeBehind="IMACReport.aspx.cs" Inherits="IT_SM_Tool.IMACReport" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="head" runat="server">
+    <script src="js/IMACReport.js"></script>
+</asp:Content>
+<asp:Content ID="Content2" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
+
+   
+
+     <style>
+        #container-fluid {
+            width: 95%;
+            background-color: #f4f4f4;
+            padding: 1%;
+            margin: auto;
+            border-radius: 12px;
+        }
+
+        .box {
+            padding: 1%;
+        }
+
+        thead {
+            font-weight: bolder !important;
+            position: sticky !important;
+            top: 0 !important;
+            z-index: 5 !important;
+        }
+
+
+
+
+        table {
+            border-radius: 18px;
+            margin-top: 0;
+            font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+            font-size: 16px;
+        }
+
+
+
+        .blink {
+            animation: blink 1s linear infinite;
+        }
+
+        #ui-datepicker-div{
+
+            z-index:35 !important;
+        }
+
+        @keyframes blink {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+    </style>
+   
+
+    
+      <div class="container-fluid" id="container-fluid">
+
+       
+
+        <div class="box">
+
+            <div class="row">
+                <div class="col-md-10">
+
+                    <h2 style="color: #808080"><span style="color: #00b0ff; font-weight: bolder"><i class="mdi mdi-check-circle"></i>IMAC SR </span>Report Page</h2>
+
+                </div>
+
+                  <div class="col-md-2">
+
+                      <button class="btn btn-outline-dark" id="GetReport" onclick="excelreport()" style="width:100%" >Export</button>
+
+                </div>
+
+            </div>
+
+             <hr />
+             <h4 id="loading" class="blink" style="margin-left: 45%; color: #0d6d9b">Please wait...</h4>
+            <div class="row" tabindex="100">
+                <div class="col-md-3">
+                   
+                    <input class="form-control" id="searchInput" style="width: 95%" placeholder="Search rows..." onkeypress="searchTable()" onkeyup="searchTable()" onkeydown="searchTable()" onchange="searchTable()" />
+                    <span id="RowCount"></span>
+                </div>
+
+                  <div class="col-md-3">
+                   
+                    <input class="form-control" id="FrmDt" style="width: 95%; background-color:white; cursor:pointer" placeholder="From Date..." data-toggle="tooltip" title="Verified From Date" readonly="readonly"  />
+                   
+                </div>
+
+                  <div class="col-md-3">
+                   
+                    <input class="form-control" id="ToDt" style="width: 95%;background-color:white; cursor:pointer" placeholder="To Date..."  data-toggle="tooltip" title="Verified To Date" readonly="readonly"/>
+                   
+                </div>
+
+                  <div class="col-md-3">
+                   
+                    <button class="btn btn-success" id="DateSearch" style="width: 25%" onclick="GetDateWise()">Get</button>
+                   
+                </div>
+
+                <br />
+            </div>
+
+            <div class="table-responsive" style="overflow: auto;height:350px;width:100%;" >
+                <table class="table table-hover table-bordered " id="tblReportDataIMAC" style="text-align:center;position: relative;">
+
+                </table>
+            </div>
+
+
+
+
+        </div>
+
+
+
+
+
+
+    </div>
+
+</asp:Content>
