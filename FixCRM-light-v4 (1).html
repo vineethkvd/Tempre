@@ -1,1 +1,236 @@
 
+ELSIF p_flag = 'RENT_ADV_REF_CHECK_ACCESS' THEN
+        OPEN p_as_outresult FOR
+            SELECT COUNT(*) AS CNT
+            FROM form_accessibility
+            WHERE emp_id = v_spliter_a(1)
+              AND form_id = 567;
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_LIST' THEN
+        OPEN p_as_outresult FOR
+            SELECT '-1' AS refund_val,
+                   'From Branch ~ From Firm ~ Amount ~ Customer ~ Request Date' AS refund_text
+            FROM dual
+            UNION ALL
+            SELECT a.ibctv_no || '~' || a.from_branch || '~' || a.from_firm || '~' || a.amount || '~' || a.sb_trans_no AS refund_val,
+                   d.branch_name || '  ~  ' || e.firm_abbr || '  ~  ' || a.amount || '  ~  ' || a.emp_name || '  ~  ' || a.pay_dt AS refund_text
+            FROM transfer_master a, tfr_dtl b, branch_dtl_all d, firm_master e
+            WHERE a.ibctv_no = b.ibctv_no
+              AND a.to_branch = TO_NUMBER(v_spliter_a(1))
+              AND a.to_firm = TO_NUMBER(v_spliter_a(2))
+              AND a.receive_dt IS NULL
+              AND a.tfr_mode = 6
+              AND e.firm_id = a.from_firm
+              AND d.branch_id = a.from_branch
+              AND b.module_id = 111
+              AND a.approved = 'T';
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_BRANCHES' THEN
+        OPEN p_as_outresult FOR
+            SELECT -1 AS branch_id, '--- SELECT ---' AS branch_name
+            FROM dual
+            UNION ALL
+            SELECT DISTINCT t.branch_id, b.branch_name
+            FROM tbl_rent_building_mst t, branch_dtl_all b
+            WHERE t.branch_id = b.branch_id
+              AND t.firm_id = TO_NUMBER(v_spliter_a(1))
+              AND t.status_id <> 3
+            ORDER BY 2;
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_DTL' THEN
+        OPEN p_as_outresult FOR
+            SELECT d.branch_name,
+                   e.firm_abbr,
+                   a.amount,
+                   a.emp_name,
+                   TO_CHAR(a.pay_dt, 'DD/MON/YYYY') AS pay_dt
+            FROM transfer_master a, tfr_dtl b, branch_dtl_all d, firm_master e
+            WHERE a.ibctv_no = b.ibctv_no
+              AND a.to_branch = TO_NUMBER(v_spliter_a(1))
+              AND a.to_firm = TO_NUMBER(v_spliter_a(2))
+              AND a.receive_dt IS NULL
+              AND a.tfr_mode = 6
+              AND e.firm_id = a.from_firm
+              AND d.branch_id = a.from_branch
+              AND b.module_id = 111
+              AND a.approved = 'T'
+              AND a.ibctv_no = TO_NUMBER(v_spliter_a(3))
+              AND a.from_branch = TO_NUMBER(v_spliter_a(4))
+              AND a.from_firm = TO_NUMBER(v_spliter_a(5))
+              AND a.amount = TO_NUMBER(v_spliter_a(6))
+              AND a.sb_trans_no = TO_NUMBER(v_spliter_a(7));
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_FLATS' THEN
+        IF v_spliter_a(3) = '1' THEN
+            OPEN p_as_outresult FOR
+                SELECT -1 AS flat_no, ' --- SELECT FLAT NAME --- ' AS flat_name
+                FROM dual
+                UNION ALL
+                SELECT t.flat_no, t.flat_name
+                FROM tbl_rent_building_mst t
+                WHERE t.status_id <> 3
+                  AND t.branch_id = TO_NUMBER(v_spliter_a(1))
+                  AND t.firm_id = TO_NUMBER(v_spliter_a(2))
+                  AND t.rent_category_id IN (1, 11, 12)
+                ORDER BY 2;
+        ELSE
+            OPEN p_as_outresult FOR
+                SELECT -1 AS flat_no, ' --- SELECT FLAT NAME --- ' AS flat_name
+                FROM dual
+                UNION ALL
+                SELECT t.flat_no, t.flat_name
+                FROM tbl_rent_building_mst t
+                WHERE t.branch_id = TO_NUMBER(v_spliter_a(1))
+                  AND t.firm_id = TO_NUMBER(v_spliter_a(2))
+                  AND t.rent_category_id NOT IN (1, 11, 12)
+                ORDER BY 2;
+        END IF;
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_FLAT_DTL' THEN
+        IF v_spliter_a(2) = '1' THEN
+            OPEN p_as_outresult FOR
+                SELECT DISTINCT
+                    t.flat_no,
+                    c.rent_category_name,
+                    NVL(t.advance_amt, 0) AS advance_amt,
+                    NVL((
+                        SELECT SUM(r2.rent_advance + r2.rent_account + r2.water + r2.rep_maintenance + r2.staff_account)
+                        FROM rent_advance_refund r2
+                        WHERE r2.flat_no = t.flat_no
+                          AND r2.status_id = 1
+                    ), 0) AS reversed_amt
+                FROM tbl_rent_building_mst t,
+                     tbl_rent_category c,
+                     tbl_rent_mst r,
+                     tbl_rent_advance a
+                WHERE t.flat_no = TO_NUMBER(v_spliter_a(1))
+                  AND t.status_id <> 3
+                  AND t.rent_category_id = c.rent_category_id
+                  AND t.flat_no = r.flat_no
+                  AND r.rent_id = a.rent_id
+                  AND a.status_id = 1
+                  AND t.rent_category_id = r.rent_category_id
+                  AND t.status_id = r.status_id;
+        ELSE
+            OPEN p_as_outresult FOR
+                SELECT DISTINCT
+                    t.flat_no,
+                    c.rent_category_name,
+                    NVL(t.advance_amt, 0) AS advance_amt,
+                    NVL((
+                        SELECT SUM(r2.rent_advance + r2.rent_account + r2.water + r2.rep_maintenance + r2.staff_account)
+                        FROM rent_advance_refund r2
+                        WHERE r2.flat_no = t.flat_no
+                          AND r2.status_id = 1
+                    ), 0) AS reversed_amt
+                FROM tbl_rent_building_mst t,
+                     tbl_rent_category c,
+                     tbl_rent_mst r
+                WHERE t.flat_no = TO_NUMBER(v_spliter_a(1))
+                  AND t.rent_category_id = c.rent_category_id
+                  AND t.flat_no = r.flat_no
+                  AND t.rent_category_id = r.rent_category_id
+                  AND t.status_id = r.status_id;
+        END IF;
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_RENT_DTL' THEN
+        IF v_spliter_a(2) = '1' THEN
+            OPEN p_as_outresult FOR
+                SELECT r.rent_id, NVL(r.advance_amount, 0) AS advance_amount, c.name
+                FROM tbl_rent_building_mst t,
+                     tbl_rent_mst r,
+                     tbl_rent_advance a,
+                     customer c
+                WHERE t.flat_no = TO_NUMBER(v_spliter_a(1))
+                  AND t.status_id <> 3
+                  AND t.flat_no = r.flat_no
+                  AND r.rent_id = a.rent_id
+                  AND a.status_id = 1
+                  AND t.rent_category_id = r.rent_category_id
+                  AND t.status_id = r.status_id
+                  AND r.customer_id = c.cust_id;
+        ELSE
+            OPEN p_as_outresult FOR
+                SELECT r.rent_id, NVL(r.advance_amount, 0) AS advance_amount, c.name
+                FROM tbl_rent_building_mst t,
+                     tbl_rent_mst r,
+                     customer c
+                WHERE t.flat_no = TO_NUMBER(v_spliter_a(1))
+                  AND t.flat_no = r.flat_no
+                  AND t.rent_category_id = r.rent_category_id
+                  AND t.status_id = r.status_id
+                  AND r.customer_id = c.cust_id;
+        END IF;
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_REVERSED' THEN
+        OPEN p_as_outresult FOR
+            SELECT t.flat_no,
+                   (t.rent_advance + t.rent_account + t.water + t.rep_maintenance + t.staff_account) AS amount,
+                   TO_CHAR(t.enter_dt, 'DD/MON/YYYY') AS enter_dt,
+                   DECODE(t.status_id, 0, 'PENDING', 1, 'PAID') AS status
+            FROM rent_advance_refund t
+            WHERE t.flat_no = TO_NUMBER(v_spliter_a(1))
+              AND t.status_id IN (0, 1);
+
+    ELSIF p_flag = 'RENT_ADV_REF_GET_EMP' THEN
+        OPEN p_as_outresult FOR
+            SELECT t.emp_name
+            FROM emp_master t, emp_firm e
+            WHERE t.emp_code = TO_NUMBER(v_spliter_a(1))
+              AND e.firm = TO_NUMBER(v_spliter_a(2))
+              AND t.emp_code = e.emp_code;
+
+    ELSIF p_flag = 'RENT_ADV_REF_CONFIRM' THEN
+        ReturnMessage := NULL;
+
+        rent_advance_refund_confirm(
+            flatNo      => TO_NUMBER(v_spliter_a(1)),
+            rentCatgry  => TO_NUMBER(v_spliter_a(2)),
+            branchId    => TO_NUMBER(v_spliter_a(3)),
+            firmId      => TO_NUMBER(v_spliter_a(4)),
+            refundAmt   => TO_NUMBER(NVL(v_spliter_a(5), '0')),
+            rentAcc     => TO_NUMBER(NVL(v_spliter_a(6), '0')),
+            repMainten  => TO_NUMBER(NVL(v_spliter_a(7), '0')),
+            water       => TO_NUMBER(NVL(v_spliter_a(8), '0')),
+            staffAcc    => TO_NUMBER(NVL(v_spliter_a(9), '0')),
+            empCode     => NVL(v_spliter_a(10), '0'),
+            adjustAcc   => TO_NUMBER(NVL(v_spliter_a(11), '0')),
+            enterBy     => TO_NUMBER(v_spliter_a(12)),
+            ibctvNo     => TO_NUMBER(v_spliter_a(13)),
+            sbTransNo   => TO_NUMBER(v_spliter_a(14)),
+            rent        => TO_NUMBER(NVL(v_spliter_a(15), '0')),
+            broker      => TO_NUMBER(NVL(v_spliter_a(16), '0')),
+            advPaid     => TO_NUMBER(NVL(v_spliter_a(17), '0')),
+            advReversed => TO_NUMBER(NVL(v_spliter_a(18), '0')),
+            confStatus  => 1,
+            isLegal     => TO_NUMBER(NVL(v_spliter_a(19), '0')),
+            errMsg      => ReturnMessage,
+            baddebt     => TO_NUMBER(NVL(v_spliter_a(20), '0'))
+        );
+
+        COMMIT;
+
+        OPEN p_as_outresult FOR
+            SELECT ReturnMessage AS MESSAGE FROM dual;
+
+    ELSIF p_flag = 'RENT_ADV_REF_REJECT' THEN
+        ReturnMessage := NULL;
+        v_Trans_No := 0;
+
+        reverse_advance_refund(
+            fromBranch => TO_NUMBER(v_spliter_a(1)),
+            fromFirm   => TO_NUMBER(v_spliter_a(2)),
+            refundAmt  => TO_NUMBER(NVL(v_spliter_a(3), '0')),
+            ibctvNo    => TO_NUMBER(v_spliter_a(4)),
+            sbTransNo  => TO_NUMBER(v_spliter_a(5)),
+            branchId   => TO_NUMBER(v_spliter_a(6)),
+            firmId     => TO_NUMBER(v_spliter_a(7)),
+            enterBy    => TO_NUMBER(v_spliter_a(8)),
+            errMsg     => ReturnMessage,
+            transId    => v_Trans_No
+        );
+
+        COMMIT;
+
+        OPEN p_as_outresult FOR
+            SELECT ReturnMessage AS MESSAGE, v_Trans_No AS TRANS_ID FROM dual;
