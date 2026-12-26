@@ -1,1 +1,838 @@
 
+@{
+    ViewData["Title"] = "Assetsnorms";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>IT Assets Norms</title>
+
+    <link rel="stylesheet" href="~/css/index.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.1/css/all.min.css" integrity="sha512-5Hs3dF2AEPkpNAR7UiOHba+lRSJNeM2ECkwxUIxC1Q/FLycGTbNapWXB4tP889k5T5Ju8fs4b1P5z/iB4nMfSQ==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <script src="https://unpkg.com/boxicons@2.1.4/dist/boxicons.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/jquery/latest/jquery.min.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/momentjs/latest/moment.min.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.min.js"></script>
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css" />
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.15.10/dist/sweetalert2.all.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.15.10/dist/sweetalert2.min.css" rel="stylesheet">
+
+    <style>
+            body {
+                margin: 0;
+                font-family: Arial, sans-serif;
+                background: #f5f5f5;
+            }
+
+            /* ===== TOP HEADER ===== */
+
+
+            .dcontainer1 {
+                padding: 10px;
+                width: max-content;
+            }
+
+            /* ===== PAGE CONTENT ===== */
+            .dcontainer1 {
+                padding: 30px;
+            }
+
+            /* REPORT CARD */
+            .report-card {
+                background: #fff;
+                max-width: 800px; /* ⬅ reduce from 1000px */
+                padding: 15px;
+                border: 1px solid #ccc;
+                margin: auto;
+            }
+
+            /* REPORT HEADER */
+            .report-title {
+                text-align: center;
+                font-weight: bold;
+                font-size: 18px;
+                margin-bottom: 10px;
+            }
+
+            .info-box {
+                display: flex;
+                justify-content: space-between;
+                border: 1px solid #aaa;
+                font-size: 13px;
+                padding: 6px;
+                margin-bottom: 10px;
+            }
+
+            /* TABLE */
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-top: 10px;
+                font-size: 13px;
+            }
+
+            th, td {
+                border: 1px solid #aaa;
+                padding: 5px;
+                text-align: center;
+            }
+
+            th {
+                background: #eaeaea;
+                font-size: 12px
+            }
+
+            .total {
+                color: red;
+                font-weight: bold;
+            }
+
+            /* INPUT */
+            input {
+                width: 60px;
+                text-align: center;
+                border: none;
+                background: transparent;
+            }
+
+                input:disabled {
+                    color: black;
+                }
+
+            /* ===== BUTTONS AT BOTTOM ===== */
+            .btn-section {
+                margin-top: 20px;
+                text-align: center;
+            }
+
+            button {
+                padding: 6px 12px;
+                font-size: 13px;
+                margin: 5px;
+                border: none;
+                color: #fff;
+                font-weight: bold;
+                cursor: pointer;
+            }
+
+            .edit-btn {
+                background: #007bff;
+            }
+
+            .submit-btn {
+                background: green;
+            }
+
+    </style>
+</head>
+
+<body>
+
+
+
+    <!-- MAIN CONTENT -->
+    <div class="dcontainer1">
+
+        <div class="report-card">
+
+            <div class="report-title">
+                IT ASSETS NORMS REPORT
+            </div>
+
+            <div class="info-box">
+                <div><b>Branch:</b> @ViewBag.BRANCH_NAME</div>
+                <div><b>ID:</b> @ViewBag.BRANCH_ID</div>
+            </div>
+
+
+
+            <div class="info-box">
+                <div><b>Date:</b> <span id="currentDate"></span></div>
+                <div><b>Time:</b> <span id="currentTime"></span></div>
+            </div>
+
+
+            <!-- TABLE -->
+            <table border="1">
+                <thead>
+
+                    <tr>
+                        <th colspan="10"
+                            style="text-align:left;
+                            font-size:13px;
+                            background:#e3f2fd;
+                            color:#0d47a1;
+                            font-weight:bold;
+                            padding:8px;">
+
+                            GL O/S:
+                            <span id="glValue" style="color:#c62828;">0</span>
+
+                            <span style="font-size:10px; color:#1565c0;">
+                                (As on <span id="gldate">-</span>)
+                            </span>
+
+                            &nbsp;&nbsp;&nbsp;&nbsp;
+
+                            Status:
+                            <span id="statusValue" style="color:red;">-</span>
+
+                            &nbsp;&nbsp;&nbsp;&nbsp;
+
+                            Last Updated:
+                            <span id="lastDateValue" style="color:#1565c0;">-</span>
+
+                        </th>
+                    </tr>
+                    <tr>
+                        <th>Item</th>
+                        <th>Asset As Per Norms</th>
+                        <th>Transaction Criteria</th>
+                        <th>Previous Norms</th>
+                        <th>No.Of Gold Loan Assets</th>
+                        @*  <th>No.Of MSME & Allied</th>
+                        <th>VEF</th>
+                        <th>Others</th> *@
+                        <th>Surplus</th>
+                        <th>Short</th>
+                    </tr>
+                </thead>
+                <tbody id="tblData2"></tbody>
+            </table>
+
+
+            <!-- ✅ BUTTONS AT BOTTOM CENTER -->
+            @*    <div class="btn-section">
+                <button id="btnEdit" class="edit-btn" onclick="enableEdit()">Edit</button>
+
+            <button id="btnSUBMIT" class="submit-btn" onclick="submitData()">Submit</button>
+
+             <button id="btnEXIT" class="submit-btn" onclick="exitForm()">EXIT</button>
+        </div> *@
+
+        </div>
+
+    </div>
+
+    <script>
+
+            const EmpName = "@Model.sessiondtl.EMP_NAME";
+            const baseurl = "@Model.sessiondtl.baseurl";
+            const root = "@Model.sessiondtl.root";
+            const Branchid = "@ViewBag.BRANCH_ID";
+            const EmpCode = "@Model.sessiondtl.EMP_CODE";
+            const SeBranchid = "@Model.sessiondtl.BRANCH_ID";
+
+            //const branchid = '@ViewBag.BRANCHID';
+
+            let items = [];
+            let norms = [];
+            let actuals = [];
+            let previousNorms = [];
+            let msme = [];
+            let vef = [];
+            let others = [];
+            let transactionCriteria = [];
+
+
+            let isEditMode = false;
+
+            window.onload = function() {
+                Access2();
+                //EditAccess();
+                // loadNorms();
+                setDateTime();
+            };
+
+
+            //---------------------------------------------------------------Access-------------------------------------------------------
+
+            //     function EditAccess() {
+
+            //     let _link = document.location.hostname === 'localhost'
+            //         ? "/ITSM/getAPIASSETS"
+            //         : "/" + root + "/ITSM/getAPIASSETS";
+
+            //     var indata = 'EDIT_NORM_ACCESS^' + EmpCode+"~"+Branchid;
+
+            //     $.ajax({
+            //         type: "GET",
+            //         url: _link,
+            //         data: { datas: indata },
+            //         dataType: "json",
+
+            //         success: function (response) {
+
+
+            //             console.log("API Response:", response);
+
+            //             // ✅ Safe validation
+            //             if (!response || !response.Result || response.Result.length === 0) {
+            //                 console.log("Invalid response");
+
+            //                 $("#btnEdit").hide();
+            //                 $("#btnSUBMIT").hide();
+
+            //                 loadNorms();
+            //                 OUTSTANDING();
+            //                 return;
+            //             }
+
+            //             let access = parseFloat(response.Result[0].ACCESS_CHECK) || 0;
+
+            //             console.log("ACCESS_CHECK:", access);
+
+            //             if (access > 0) {
+            //                 // ✅ FULL ACCESS
+            //                 $("#btnEdit").show();
+
+            //                 loadNorms();
+            //                 OUTSTANDING();
+
+            //             } else {
+
+            //                 // if (SeBranchid == 0) {
+
+            //                 //     // ✅ SAME BRANCH → view only
+            //                 //     $("#btnEdit").hide();
+            //                 //     $("#btnSUBMIT").hide();
+
+            //                 //     loadNorms();
+            //                 //     OUTSTANDING();
+
+            //                 // } else {
+
+            //                 //     // ❌ UNAUTHORIZED → BLOCK ACCESS
+            //                 //     Swal.fire({
+            //                 //         icon: 'error',
+            //                 //         title: 'Access Denied',
+            //                 //         text: 'You are not authorized to view this report',
+            //                 //         confirmButtonText: 'OK',
+            //                 //         allowOutsideClick: false,
+            //                 //         allowEscapeKey: false
+            //                 //     }).then((result) => {
+            //                 //         if (result.isConfirmed) {
+            //                 //             exitForm();
+            //                 //         }
+            //                 //     });
+
+            //                 //     return; // ✅ STOP EXECUTION
+            //                 // }
+
+            //                 Access2();
+            //             }
+            //         },
+
+            //         error: function () {
+
+            //             console.log("Access check failed");
+
+            //             $("#btnEdit").hide();
+            //             $("#btnSUBMIT").hide();
+
+            //             // ✅ Still show data (fallback)
+            //             loadNorms();
+            //             OUTSTANDING();
+            //         }
+            //     });
+            // }
+
+            //------------------------------------------------------------2nd function access-------------------------------------------------------------------
+
+
+            function Access2() {
+
+                let _link = document.location.hostname === 'localhost'
+                    ? "/ITSM/getAPIASSETS"
+                    : "/" + root + "/ITSM/getAPIASSETS";
+
+                var indata = 'BRANCH_REPORT_ACCESS^' + EmpCode + "~" + Branchid;
+
+                $.ajax({
+                    type: "GET",
+                    url: _link,
+                    data: { datas: indata },
+                    dataType: "json",
+
+                    success: function(response) {
+                        debugger;
+
+                        console.log("API Response:", response);
+
+                        // ✅ Validate response
+                        if (!response || !response.Result || response.Result.res === undefined) {
+
+                            console.log("Invalid response");
+
+                            $("#btnEdit").hide();
+                            $("#btnSUBMIT").hide();
+
+                            loadNorms();
+                            OUTSTANDING();
+                            return;
+                        }
+
+                        // ✅ Get count (convert string → number)
+                        let count = parseInt(response.Result.res) || 0;
+
+                        console.log("Count:", count);
+
+                        // ✅ Logic based on count
+                        if (count > 0) {
+
+                            // ✅ Allowed → View only
+                            $("#btnEdit").hide();
+                            $("#btnSUBMIT").hide();
+
+                            loadNorms();
+                            OUTSTANDING();
+
+                        } else {
+
+                            // ❌ Unauthorized
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Access Denied',
+                                text: 'You are not authorized to view this report',
+                                confirmButtonText: 'OK',
+                                allowOutsideClick: false,
+                                allowEscapeKey: false
+                            }).then((result) => {
+                                if (result.isConfirmed) {
+                                    exitForm();
+                                }
+                            });
+
+                            return; // ✅ Stop further execution
+                        }
+                    },
+
+                    error: function() {
+
+                        console.log("Access check failed");
+
+                        $("#btnEdit").hide();
+                        $("#btnSUBMIT").hide();
+
+                        // ✅ Fallback (still load data)
+                        loadNorms();
+                        OUTSTANDING();
+                    }
+                });
+            }
+            //
+            //---------------------------------------------------------------------------------------------------------------------------------------
+
+
+            function OUTSTANDING() {
+
+                let _link = document.location.hostname === 'localhost'
+                    ? "/ITSM/getAPIASSETS"
+                    : "/" + root + "/ITSM/getAPIASSETS";
+
+                var indata = 'BR_GL_OUTSTANDING^' + Branchid; // ✅ use branch
+
+                $.ajax({
+                    type: "GET",
+                    url: _link,
+                    data: { datas: indata },
+                    dataType: "json",
+
+                    success: function(response) {
+
+                        console.log("GL Response:", response);
+
+                        if (!response || !response.Result || response.Result.length === 0) {
+
+                            $("#glValue").text("0 L");
+                            $("#gldate").text("-");
+                            $("#statusValue").text("-");
+                            $("#lastDateValue").text("-");
+                            return;
+                        }
+
+                        let item = response.Result[0];
+
+                        $("#glValue").text((parseFloat(item.GL_OUTSTAND) || 0).toFixed(2) + " L");
+                        $("#gldate").text(item.PREV_DATE || "-");
+
+                        $("#statusValue").text(item.STATUS || "-");
+                        $("#lastDateValue").text(item.LASTDATE || "-");
+
+                        // Optional status colors
+                        if ((item.STATUS || "").toUpperCase() === "REJECTED") {
+                            $("#statusValue").css("color", "red");
+                        }
+                        else if ((item.STATUS || "").toUpperCase() === "APPROVED") {
+                            $("#statusValue").css("color", "green");
+                        }
+                        else {
+                            $("#statusValue").css("color", "orange");
+                        }
+                    },
+                    error: function() {
+                        $("#glValue").text("0");
+                        $("#glValue").text("0 L");
+                        $("#gldate").text("-");
+                        //loadNorms(selectedBranchId);
+                    }
+                });
+            }
+
+            //---------------------------------------------------------------------------end----------------------------------------------------------
+
+            // ✅ LOAD NORMS
+            function loadNorms() {
+                let link = (location.hostname === 'localhost')
+                    ? "/ITSM/getAPIASSETS"
+                    : "/" + root + "/ITSM/getAPIASSETS";
+
+                let input = "ASSET_PER_NORMS^" + Branchid;
+
+                $.get(link, { datas: input }, function(res) {
+                    let data = (typeof res === "string") ? JSON.parse(res) : res;
+
+                    items = [];
+                    norms = [];
+
+                    data.Result.forEach(x => {
+                        items.push(x.ITEMS);
+                        norms.push(Number(x.ITEMS_LIMIT || 0));
+
+                        // ✅ Initialize as 0
+                        msme.push(0);
+                        vef.push(0);
+                        others.push(0);
+                    });
+
+
+                    loadActual(link);
+                });
+            }
+
+            // ✅ LOAD ACTUAL
+            function loadActual(link) {
+                let input = "ACTUAL_ASSET^" + Branchid;
+
+                $.get(link, { datas: input }, function(res) {
+                    let data = (typeof res === "string") ? JSON.parse(res) : res;
+                    let d = (data.Result && data.Result.length > 0) ? data.Result[0] : {};
+
+                    actuals = [
+                        d.PC_LMT || 0,
+                        d.PRINTER_LMT || 0,
+                        d.SCANNER_LMT || 0,
+                        d.WEBCAM_LMT || 0,
+                        d.UPSBATRY_LMT || 0,
+                        d.BARCODE_LMT || 0
+                    ];
+
+                    loadTRANSACTION(link);
+                });
+            }
+
+            //         function loadMsme(link) {
+
+            //     let input = "MSME_ALLIED_ASSETS^" + Branchid;
+
+            //     $.get(link, { datas: input }, function (res) {
+
+            //         let data = (typeof res === "string") ? JSON.parse(res) : res;
+            //         let d = (data.Result && data.Result.length > 0) ? data.Result[0] : {};
+
+            //         // ✅ STORE IN MSME ARRAY
+            //         msme = [
+            //             d.PC_LMT || 0,
+            //             d.PRINTER_LMT || 0,
+            //             d.SCANNER_LMT || 0,
+            //             d.WEBCAM_LMT || 0,
+            //             d.UPSBATRY_LMT || 0,
+            //             d.BARCODE_LMT || 0
+            //         ];
+
+            //         loadVef(link);
+            //     });
+            // }
+
+            //          function loadVef(link) {
+
+            //     let input = "VEF_ACTUAL_ASSETS^" + Branchid;
+
+            //     $.get(link, { datas: input }, function (res) {
+
+            //         let data = (typeof res === "string") ? JSON.parse(res) : res;
+            //         let d = (data.Result && data.Result.length > 0) ? data.Result[0] : {};
+
+            //         vef = [
+            //             d.PC_LMT || 0,
+            //             d.PRINTER_LMT || 0,
+            //             d.SCANNER_LMT || 0,
+            //             d.WEBCAM_LMT || 0,
+            //             d.UPSBATRY_LMT || 0,
+            //             d.BARCODE_LMT || 0
+            //         ];
+
+            //         loadOther(link);
+            //     });
+            // }
+
+
+            //          function loadOther(link) {
+
+            //     let input = "OTHER_ASSETS^" + Branchid;
+
+            //     $.get(link, { datas: input }, function (res) {
+
+            //         let data = (typeof res === "string") ? JSON.parse(res) : res;
+            //         let d = (data.Result && data.Result.length > 0) ? data.Result[0] : {};
+
+            //         others = [
+            //             d.PC_LMT || 0,
+            //             d.PRINTER_LMT || 0,
+            //             d.SCANNER_LMT || 0,
+            //             d.WEBCAM_LMT || 0,
+            //             d.UPSBATRY_LMT || 0,
+            //             d.BARCODE_LMT || 0
+            //         ];
+
+            //         loadTRANSACTION(link);
+            //     });
+            // }
+
+            function loadTRANSACTION(link) {
+
+                let input = "TRANSACTION_CRITERIA^" + Branchid;
+
+                $.get(link, { datas: input }, function(res) {
+
+                    let data;
+
+                    try {
+                        data = (typeof res === "string") ? JSON.parse(res) : res;
+                    } catch (e) {
+                        data = { Result: [] };
+                    }
+
+                    let criteria = "-";
+
+                    if (data && data.Result && data.Result.length > 0) {
+                        criteria = data.Result[0].TRAN_CRITERIA || "-";
+                    }
+
+                    // Apply same value to all items
+                    transactionCriteria = items.map(() => criteria);
+
+                    loadPrevious(link); // IMPORTANT ORDER
+                });
+            }
+
+            // ✅ LOAD PREVIOUS NORMS (NULL SAFE)
+            function loadPrevious(link) {
+                let input = "PREVIOUS_NORMS^" + Branchid;
+
+                $.get(link, { datas: input }, function(res) {
+                    let data = (typeof res === "string") ? JSON.parse(res) : res;
+
+                    if (data && data.Result && data.Result.length > 0) {
+
+                        // ✅ Create temp map: ITEM NAME → VALUE
+                        let prevMap = {};
+                        data.Result.forEach(x => {
+                            prevMap[x.ITEMS.trim().toUpperCase()] = Number(x.ITEMS_LIMIT || 0);
+                        });
+
+                        // ✅ Match with your items array
+                        previousNorms = items.map(item => {
+                            return prevMap[item.trim().toUpperCase()] ?? 0;
+                        });
+
+                    } else {
+                        previousNorms = items.map(() => "-");
+                    }
+
+                    renderTable();
+                });
+            }
+
+
+
+            // ✅ RENDER TABLE
+            function renderTable() {
+
+                let rows = "";
+                let tNorm = 0, tActual = 0, tSurplus = 0, tShort = 0, tPrev = 0;
+                let tMsme = 0, tVef = 0, tOthers = 0;
+
+                items.forEach((name, i) => {
+
+                    let norm = norms[i] || 0;
+                    let actual = actuals[i] || 0;
+
+                    let m = msme[i] || 0;
+                    let v = vef[i] || 0;
+                    let o = others[i] || 0;
+
+
+
+                    let prev = (previousNorms[i] === "-") ? "-" : previousNorms[i];
+                    if (prev !== "-") tPrev += Number(prev) || 0;
+
+                    let tc = transactionCriteria[i] === "-" ? "-" : transactionCriteria[i];
+
+                    // ✅ ONLY Gold Loan used
+                    let diff = norm - actual;
+
+                    let surplus = diff < 0 ? Math.abs(diff) : 0;   // extra assets
+                    let shortage = diff > 0 ? diff : 0;            // shortage
+
+                    tNorm += norm;
+                    tActual += actual;
+                    tSurplus += surplus;
+                    tShort += shortage;
+
+                    tMsme += m;
+                    tVef += v;
+                    tOthers += o;
+                    rows += `
+                            <tr>
+                                <td>${name}</td>
+                                <td>${norm}</td>
+                                <td>${tc}</td>   <!-- ✅ NEW COLUMN -->
+                                <td>${prev}</td>
+
+                                <td>
+                                    <input class="actual-input"
+                                        type="number"
+                                        min="0"
+
+                                        data-index="${i}"
+                                        value="${actual}"
+                                        ${isEditMode ? "" : "disabled"} />
+                                </td>
+
+
+
+                                <td>${surplus}</td>
+                                <td>${shortage}</td>
+                            </tr>`;
+                });
+
+                // ✅ TOTAL ROW
+                rows += `
+                                <tr style="font-weight:bold;background:#eee">
+                                    <td>TOTAL</td>
+                                    <td>${tNorm}</td>
+                                    <td>-</td>
+                                    <td>${tPrev}</td>
+                                    <td>${tActual}</td>
+
+                                    <td>${tSurplus}</td>
+                                    <td>${tShort}</td>
+                                </tr>`;
+
+                $("#tblData2").html(rows);
+
+                //-----------------------------------------
+                // ✅ EVENT HANDLERS
+                //-----------------------------------------
+
+                $(".actual-input").on("input", function() {
+                    let i = $(this).data("index");
+                    actuals[i] = Number(this.value) || 0;
+                    renderTable();
+                });
+
+                // $(".msme-input").on("input", function () {
+                //     let i = $(this).data("index");
+                //     msme[i] = Number(this.value) || 0;
+                //     renderTable();
+                // });
+
+                // $(".vef-input").on("input", function () {
+                //     let i = $(this).data("index");
+                //     vef[i] = Number(this.value) || 0;
+                //     renderTable();
+                // });
+
+                // $(".others-input").on("input", function () {
+                //     let i = $(this).data("index");
+                //     others[i] = Number(this.value) || 0;
+                //     renderTable();
+                // });
+            }
+            //-------------------------------------------------------------------end render----------------------------
+
+            // ✅ ENABLE EDIT
+            function enableEdit() {
+                isEditMode = true;
+                renderTable();
+            }
+
+            // ✅ SUBMIT
+            function submitData() {
+
+                let link = (location.hostname === 'localhost')
+                    ? "/ITSM/postAPIDataa"
+                    : "/" + root + "/ITSM/postAPIDataa";
+
+                let input = `SUBMIT_ACTUAL_ASSET^${Branchid}~${EmpCode}*${actuals.join("~")}!${msme.join("~")}!${vef.join("~")}!${others.join("~")}`;
+
+                $.post(link, { datas2: input }, function(res) {
+
+                    let data = (typeof res === "string") ? JSON.parse(res) : res;
+                    let msg = (data?.Result?.[0]?.RES) || "Saved Successfully";
+
+                    Swal.fire({
+                        title: "Response",
+                        text: msg,
+                        icon: "success"
+                    }).then(() => location.reload());
+
+                }).fail(() => {
+                    Swal.fire("Error", "Failed to save data", "error");
+                });
+            }
+
+            function setDateTime() {
+                function update() {
+                    let now = new Date();
+
+                    // ✅ DATE FORMAT
+                    let options = { day: '2-digit', month: 'short', year: 'numeric' };
+                    let date = now.toLocaleDateString('en-GB', options);
+
+                    // ✅ TIME FORMAT
+                    let time = now.toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: true
+                    });
+
+                    document.getElementById("currentDate").innerText = date;
+                    document.getElementById("currentTime").innerText = time;
+                }
+
+                update(); // first load
+                setInterval(update, 1000); // ✅ auto update every second
+            }
+
+
+            function exitForm() {
+                const root = "@Model.sessiondtl.root";
+
+                let url = document.location.hostname === 'localhost'
+                    ? "/ITSM/Index"
+                    : "/" + root + "/ITSM/Index";
+
+                window.location.href = url;
+            }
+
+    </script>
+
+</body>
+</html>
