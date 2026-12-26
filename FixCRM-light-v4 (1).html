@@ -1,1 +1,984 @@
 
+ELSIF p_flag = 'HD_VERIFY_ACCESS' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'TicketRisingAccess',
+            p_parval2 => v_spliter_a(1),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_GET_DATA' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'HelpdeskVerification',
+            p_parval2 => '',
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_VIEW_DOC' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => v_spliter_a(1),
+            p_parval2 => v_spliter_a(2),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_SERIAL_CHK' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'serialnocheck',
+            p_parval2 => v_spliter_a(1),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_EDIT_DATA' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => v_spliter_a(1),
+            p_parval2 => v_spliter_a(2) || '~' || v_spliter_a(3) || '~' || v_spliter_a(4),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_UPD_FIELD' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => v_spliter_a(1),
+            p_parval2 => v_spliter_a(2),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_ACTION' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => v_spliter_a(1),
+            p_parval2 => v_spliter_a(2) || '~' || v_spliter_a(3),
+            p_parval3 => v_spliter_a(4),
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_CHK_DUP' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'CheckDuplicate',
+            p_parval2 => v_spliter_a(1),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'HD_VERIFY_MAIL_CONTENT' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'MailContent',
+            p_parval2 => v_spliter_a(1),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+
+@{
+    ViewData["Title"] = "Helpdesk_Verification";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="~/css/index.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.1/css/all.min.css" />
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.15.10/dist/sweetalert2.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.15.10/dist/sweetalert2.all.min.js"></script>
+
+    <style>
+        .navbar {
+            position: fixed;
+        }
+
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 13px;
+        }
+
+        #helpdeskContainer {
+            width: 96%;
+            max-width: 1240px;
+            background-color: #ffffff;
+            padding: 15px;
+            margin: 20px auto;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            display: none;
+            box-sizing: border-box;
+        }
+
+        .verify-box {
+            padding: 10px;
+        }
+
+        #tblReportData {
+            border-radius: 12px;
+            margin-top: 0;
+            font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+            font-size: 14px;
+            text-align: center;
+            position: relative;
+            background-color: #ffffff;
+        }
+
+            #tblReportData thead {
+                font-weight: bolder !important;
+                position: sticky !important;
+                top: 0 !important;
+                z-index: 5 !important;
+            }
+
+            #tblReportData th,
+            #tblReportData td {
+                white-space: nowrap;
+                vertical-align: middle;
+            }
+
+        .fa-edit {
+            cursor: pointer !important;
+            margin-left: 5px;
+        }
+
+        .editable-cell i {
+            display: none;
+        }
+
+        .editable-cell:hover i {
+            display: inline-block;
+        }
+
+        .blink {
+            animation: blink 1s linear infinite;
+        }
+
+        @@keyframes blink {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid" id="helpdeskContainer">
+        <div class="verify-box">
+            <div class="row align-items-center">
+                <div class="col-md-10">
+                    <h2 style="color: #808080; margin-bottom: 0;">
+                        <span style="color: #00b0ff; font-weight: bolder;">
+                            <i class="fa fa-check-circle"></i> HELPDESK
+                        </span> Verification
+                    </h2>
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-outline-primary w-100" id="GetReport" onclick="GetReport()">IMAC SR Report</button>
+                </div>
+            </div>
+
+            <hr />
+
+            <h4 id="loading" class="blink text-center" style="color: #0d6d9b; display: none;">Please wait...</h4>
+
+            <div class="row mb-3 align-items-center">
+                <div class="col-md-4">
+                    <input type="text" class="form-control" id="searchInput" style="display: none;" placeholder="Search rows..." oninput="searchTable()" />
+                    <span id="RowCount" style="font-size: 11px; color: #555; display: none;"></span>
+                </div>
+            </div>
+
+            <div class="table-responsive" style="overflow: auto; height: 420px; width: 100%;">
+                <table class="table table-hover table-bordered" id="tblReportData"></table>
+            </div>
+        </div>
+    </div>
+
+    <input type="hidden" id="HdUserId" value="@Model.sessiondtl.EMP_CODE" />
+
+    <script>
+        const pageRoot = "@Model.sessiondtl.root";
+        const empUserId = "@Model.sessiondtl.EMP_CODE";
+
+        function postApiUrl() {
+            return window.location.hostname === "localhost"
+                ? "/ITSM/postAPIData1"
+                : "/" + pageRoot + "/ITSM/postAPIData1";
+        }
+
+        function redirectToIndex() {
+            window.location.href = window.location.hostname === "localhost"
+                ? "/ITSM/Index"
+                : "/" + pageRoot + "/ITSM/Index";
+        }
+
+        function GetReport() {
+            window.location.href = window.location.hostname === "localhost"
+                ? "/ITSM/IMACReport"
+                : "/" + pageRoot + "/ITSM/IMACReport";
+        }
+
+        function safeJsonParse(res) {
+            if (res === null || res === undefined) return [];
+            var parsed = res;
+            if (typeof parsed === "string") {
+                if (parsed.trim() === "") return [];
+                try {
+                    parsed = JSON.parse(parsed);
+                    if (typeof parsed === "string") {
+                        parsed = JSON.parse(parsed);
+                    }
+                } catch (e) {
+                    return parsed;
+                }
+            }
+            if (Array.isArray(parsed)) return parsed;
+            if (parsed && Array.isArray(parsed.ResponseData)) return parsed.ResponseData;
+            if (parsed && Array.isArray(parsed.Result)) return parsed.Result;
+            if (parsed && Array.isArray(parsed.d)) return parsed.d;
+            return parsed;
+        }
+
+        function extractScalar(res) {
+            var data = safeJsonParse(res);
+            if (Array.isArray(data) && data.length > 0) {
+                var first = data[0];
+                if (typeof first === "object" && first !== null) {
+                    return String(Object.values(first)[0] ?? "").trim();
+                }
+                return String(first ?? "").trim();
+            }
+            if (typeof data === "object" && data !== null) {
+                return String(Object.values(data)[0] ?? "").trim();
+            }
+            return String(data ?? "").trim();
+        }
+
+        function escapeHtml(val) {
+            if (val === null || val === undefined) return '';
+            return String(val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getEmpCode() {
+            return $("#HdUserId").val() || empUserId;
+        }
+
+        function parseDisplayDateToIso(dateStr) {
+            if (!dateStr) return '';
+            var cleaned = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+
+            var parts = cleaned.split(/[-\/ ]/);
+            if (parts.length < 3) return '';
+
+            var months = {
+                jan: '01', january: '01',
+                feb: '02', february: '02',
+                mar: '03', march: '03',
+                apr: '04', april: '04',
+                may: '05',
+                jun: '06', june: '06',
+                jul: '07', july: '07',
+                aug: '08', august: '08',
+                sep: '09', september: '09',
+                oct: '10', october: '10',
+                nov: '11', november: '11',
+                dec: '12', december: '12'
+            };
+
+            var dd = parts[0].padStart(2, '0');
+            var mRaw = parts[1].toLowerCase();
+            var mm = months[mRaw] || (isNaN(mRaw) ? '' : String(parseInt(mRaw, 10)).padStart(2, '0'));
+            var yyyy = parts[2].length === 2 ? '20' + parts[2] : parts[2].substring(0, 4);
+
+            if (!mm || isNaN(dd) || isNaN(yyyy)) return '';
+            return yyyy + '-' + mm + '-' + dd;
+        }
+
+        function formatIsoToOracleDate(isoDate) {
+            if (!isoDate) return '';
+            var parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            return parts[2] + '-' + months[parseInt(parts[1], 10) - 1] + '-' + parts[0];
+        }
+
+        function isPositiveInteger(val) {
+            return /^\d+$/.test(String(val).trim()) && parseInt(val, 10) > 0;
+        }
+
+        $(document).ready(function () {
+            AccessCheck();
+        });
+
+        function AccessCheck() {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_ACCESS^" + getEmpCode() },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var accessCount = Number(extractScalar(res)) || 0;
+                    if (accessCount > 0) {
+                        $('#helpdeskContainer').show();
+                        VerificationReport();
+                    } else {
+                        Swal.fire({
+                            title: 'Access denied',
+                            text: 'You are Not Authorised to View this',
+                            icon: 'warning',
+                            showConfirmButton: true
+                        }).then(redirectToIndex);
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'Failed to verify user access.', 'error');
+                }
+            });
+        }
+
+        function VerificationReport() {
+            $('#loading').show();
+            $('#searchInput').val('').hide();
+            $('#RowCount').hide();
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_GET_DATA^1" },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        $('#loading').hide();
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var rows = safeJsonParse(res);
+                    GetVerificationData(Array.isArray(rows) ? rows : []);
+                },
+                error: function () {
+                    $('#loading').hide();
+                    Swal.fire('Error', 'Failed to load verification data.', 'error');
+                }
+            });
+        }
+
+        function GetVerificationData(rows) {
+            $('#loading').hide();
+            $('#tblReportData').empty();
+
+            if (!rows || rows.length === 0) {
+                $('#searchInput').hide();
+                Swal.fire('Info', 'No data to verify !!', 'info');
+                return;
+            }
+
+            $('#searchInput').show();
+
+            var html = '<thead class="bg-primary text-white" id="TblHead"><tr>' +
+                '<th>S.No</th>' +
+                '<th>Criticality</th>' +
+                '<th>Branch ID</th>' +
+                '<th>Branch</th>' +
+                '<th>Region</th>' +
+                '<th>Zonal</th>' +
+                '<th>RTSE_ID</th>' +
+                '<th>RTSE_Name</th>' +
+                '<th>Requested Date</th>' +
+                '<th>Asset Type</th>' +
+                '<th>Make</th>' +
+                '<th>Model</th>' +
+                '<th>Dept_name</th>' +
+                '<th>Asset User</th>' +
+                '<th>Serial</th>' +
+                '<th>Warranty Start</th>' +
+                '<th>Warranty End</th>' +
+                '<th>Available Status</th>' +
+                '<th>Working Condition</th>' +
+                '<th>As per Circular</th>' +
+                '<th>Purchase order specification</th>' +
+                '<th>Less than MRP</th>' +
+                '<th>PO Number</th>' +
+                '<th>PR Number</th>' +
+                '<th>MRP</th>' +
+                '<th>Unit Price</th>' +
+                '<th>Recomm User</th>' +
+                '<th>Recomm Dt</th>' +
+                '<th>Recomm Remark</th>' +
+                '<th>Remark</th>' +
+                '<th>Module</th>' +
+                '<th>Invoice Copy</th>' +
+                '<th>MRP Image</th>' +
+                '<th>Reject</th>' +
+                '<th>Verify</th>' +
+                '</tr></thead><tbody class="border border-dark">';
+
+            rows.forEach(function (row, i) {
+                var v = Object.values(row).map(function (x) { return x === null || x === undefined ? '' : String(x); });
+                var seqId = escapeHtml(v[0]);
+                var crit = v[32];
+                var prop = crit === 'HIGH' ? 'red' : (crit === 'MEDIUM' ? 'orange' : (crit === 'LOW' ? 'green' : 'inherit'));
+
+                html += '<tr>' +
+                    '<td>' + (i + 1) + '</td>' +
+                    '<td class="editable-cell" style="color:' + prop + '; font-weight:bold;">' + escapeHtml(crit) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Criticality" data-seq="' + seqId + '" data-val="' + escapeHtml(crit) + '" onclick="EditCriticality(this)"></i></td>' +
+                    '<td>' + escapeHtml(v[1]) + '</td>' +
+                    '<td>' + escapeHtml(v[2]) + '</td>' +
+                    '<td>' + escapeHtml(v[3]) + '</td>' +
+                    '<td>' + escapeHtml(v[4]) + '</td>' +
+                    '<td>' + escapeHtml(v[5]) + '</td>' +
+                    '<td>' + escapeHtml(v[6]) + '</td>' +
+                    '<td>' + escapeHtml(v[18]) + '</td>' +
+                    '<td>' + escapeHtml(v[7]) + '</td>' +
+                    '<td>' + escapeHtml(v[8]) + '</td>' +
+                    '<td>' + escapeHtml(v[9]) + '</td>' +
+                    '<td>' + escapeHtml(v[25]) + '</td>' +
+                    '<td>' + escapeHtml(v[24]) + '</td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[10]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Serial Number" data-seq="' + seqId + '" data-val="' + escapeHtml(v[10]) + '" onclick="EditSerial(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[11]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Start Date" data-seq="' + seqId + '" data-val="' + escapeHtml(v[11]) + '" onclick="EditWarrantyStartDt(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[20]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit End Date" data-seq="' + seqId + '" data-val="' + escapeHtml(v[20]) + '" data-start="' + escapeHtml(v[11]) + '" onclick="EditWarrantyStartEnd(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[12]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Available Status" data-chk="221" data-seq="' + seqId + '" data-val="' + escapeHtml(v[12]) + '" onclick="EditChecklist(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[13]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Working Condition" data-chk="222" data-seq="' + seqId + '" data-val="' + escapeHtml(v[13]) + '" onclick="EditChecklist(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[27]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit As Per Circular" data-chk="223" data-seq="' + seqId + '" data-val="' + escapeHtml(v[27]) + '" onclick="EditChecklist(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[28]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Purchase Order Specification" data-chk="224" data-seq="' + seqId + '" data-val="' + escapeHtml(v[28]) + '" onclick="EditChecklist(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[29]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Less Than MRP" data-chk="225" data-seq="' + seqId + '" data-val="' + escapeHtml(v[29]) + '" onclick="EditChecklist(this)"></i></td>' +
+                    '<td>' + escapeHtml(v[14]) + '</td>' +
+                    '<td>' + escapeHtml(v[15]) + '</td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[30]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit MRP" data-typ="331" data-seq="' + seqId + '" data-val="' + escapeHtml(v[30]) + '" onclick="EditFields(this)"></i></td>' +
+                    '<td class="editable-cell">' + escapeHtml(v[31]) +
+                    '<i class="fa fa-edit" style="color:#7460ee;" title="Edit Unit Price" data-typ="332" data-seq="' + seqId + '" data-val="' + escapeHtml(v[31]) + '" onclick="EditFields(this)"></i></td>' +
+                    '<td>' + escapeHtml(v[21]) + '</td>' +
+                    '<td>' + escapeHtml(v[22]) + '</td>' +
+                    '<td>' + escapeHtml(v[23]) + '</td>' +
+                    '<td>' + escapeHtml(v[19]) + '</td>' +
+                    '<td>' + escapeHtml(v[26]) + '</td>' +
+                    '<td><button type="button" class="btn btn-primary btn-sm action-btn" title="View Invoice Copy" data-typ="111" data-seq="' + seqId + '" data-doc="' + escapeHtml(v[17]) + '" onclick="Doc(this)"><i class="fa fa-eye"></i></button></td>' +
+                    '<td><button type="button" class="btn btn-primary btn-sm action-btn" title="View MRP Printed Image" data-typ="112" data-seq="' + seqId + '" data-doc="' + escapeHtml(v[33]) + '" onclick="Doc(this)"><i class="fa fa-eye"></i></button></td>' +
+                    '<td><button type="button" class="btn btn-danger btn-sm action-btn" title="Reject" data-seq="' + seqId + '" onclick="Reject(this)"><i class="fa fa-times"></i></button></td>' +
+                    '<td><button type="button" class="btn btn-success btn-sm action-btn" title="Verify" data-seq="' + seqId + '" onclick="Verify(this)"><i class="fa fa-check"></i></button></td>' +
+                    '</tr>';
+            });
+
+            html += '</tbody>';
+            $('#tblReportData').html(html);
+        }
+
+        function EditSerial(el) {
+            var seqId = $(el).attr('data-seq');
+            var serialNum = ($(el).attr('data-val') || '').toUpperCase();
+
+            Swal.fire({
+                title: 'Enter Serial Number',
+                input: 'text',
+                inputValue: serialNum,
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                inputValidator: function (value) {
+                    if (!value || !value.trim()) {
+                        return 'Serial number cannot be empty!';
+                    }
+                }
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    serialval(result.value.trim().toUpperCase(), seqId);
+                }
+            });
+        }
+
+        function serialval(serialNum, seqId) {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_SERIAL_CHK^" + serialNum },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var count = Number(extractScalar(res)) || 0;
+                    if (count > 0) {
+                        Swal.fire('Warning', 'Serial Number already exists', 'warning');
+                    } else {
+                        EditExistedData(serialNum, seqId, 'EditSerialNum');
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'Failed to validate serial number.', 'error');
+                }
+            });
+        }
+
+        function EditWarrantyStartDt(el) {
+            var seqId = $(el).attr('data-seq');
+            var currentIso = parseDisplayDateToIso($(el).attr('data-val'));
+
+            Swal.fire({
+                title: 'Enter Warranty Start Date',
+                html: '<input id="swalWarrantyStart" class="swal2-input" type="date" value="' + currentIso + '" style="width: 75%; cursor: pointer;" onclick="if(this.showPicker)this.showPicker();" />',
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                preConfirm: function () {
+                    var val = document.getElementById('swalWarrantyStart').value;
+                    if (!val) {
+                        Swal.showValidationMessage('Enter Warranty Start Date!');
+                        return false;
+                    }
+                    return val;
+                }
+            }).then(function (result) {
+                if (result.isConfirmed && result.value) {
+                    EditExistedData(formatIsoToOracleDate(result.value), seqId, 'EditWarrantyDt');
+                }
+            });
+        }
+
+        function EditWarrantyStartEnd(el) {
+            var seqId = $(el).attr('data-seq');
+            var currentIso = parseDisplayDateToIso($(el).attr('data-val'));
+            var minIso = parseDisplayDateToIso($(el).attr('data-start'));
+            var minAttr = minIso ? ' min="' + minIso + '"' : '';
+
+            Swal.fire({
+                title: 'Enter Warranty End Date',
+                html: '<input id="swalWarrantyEnd" class="swal2-input" type="date" value="' + currentIso + '"' + minAttr + ' style="width: 75%; cursor: pointer;" onclick="if(this.showPicker)this.showPicker();" />',
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                preConfirm: function () {
+                    var val = document.getElementById('swalWarrantyEnd').value;
+                    if (!val) {
+                        Swal.showValidationMessage('Enter Warranty End Date!');
+                        return false;
+                    }
+                    if (minIso && val < minIso) {
+                        Swal.showValidationMessage('Warranty End Date cannot be earlier than Start Date!');
+                        return false;
+                    }
+                    return val;
+                }
+            }).then(function (result) {
+                if (result.isConfirmed && result.value) {
+                    EditExistedData(formatIsoToOracleDate(result.value), seqId, 'EditWarrantyEnd');
+                }
+            });
+        }
+
+        function EditExistedData(val, seqId, queryString) {
+            var cleanVal = String(val).replace(/[~^]/g, '');
+            var payload = queryString + '~' + seqId + '~' + cleanVal + '~' + getEmpCode();
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_EDIT_DATA^" + payload },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var out = extractScalar(res);
+                    if (out === "200") {
+                        Swal.fire('Success', 'Updated Successfully !!', 'success').then(VerificationReport);
+                    } else {
+                        Swal.fire('Failed', (out ? out + ', ' : '') + 'Something Went Wrong', 'error');
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'Failed to update data.', 'error');
+                }
+            });
+        }
+
+        function EditChecklist(el) {
+            var id = Number($(el).attr('data-chk'));
+            var seqId = $(el).attr('data-seq');
+            var yn = ($(el).attr('data-val') || '').toUpperCase();
+            var title = '';
+
+            switch (id) {
+                case 221: title = 'Purchased Item Available in Branch ?'; break;
+                case 222: title = 'Purchased Items Quality and Working condition verified by RTSE ?'; break;
+                case 223: title = 'Purchased Item as per Circular ?'; break;
+                case 224: title = 'Item delivered is as per Purchase order Specification ?'; break;
+                case 225: title = 'Item Purchased Less than the Maximum retail price (including GST) ?'; break;
+            }
+
+            var prev = yn === 'YES' ? '111' : (yn === 'NO' ? '000' : '');
+
+            Swal.fire({
+                title: title,
+                input: 'radio',
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                inputOptions: { '111': 'Yes', '000': 'No' },
+                inputValue: prev,
+                inputValidator: function (value) {
+                    if (!value) return 'You must choose an option';
+                }
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    var yesNo = result.value === '111' ? 1 : 0;
+                    updateFieldValue('updatechecklistsHDverification2', yesNo + '¥' + seqId + '¥' + id + '¥' + getEmpCode());
+                }
+            });
+        }
+
+        function EditCriticality(el) {
+            var seqId = $(el).attr('data-seq');
+            var cur = ($(el).attr('data-val') || '').toUpperCase();
+            var prev = cur === 'HIGH' ? '111' : (cur === 'MEDIUM' ? '222' : (cur === 'LOW' ? '333' : ''));
+
+            Swal.fire({
+                title: 'Select Criticality',
+                input: 'radio',
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                inputOptions: { '111': 'HIGH', '222': 'MEDIUM', '333': 'LOW' },
+                inputValue: prev,
+                inputValidator: function (value) {
+                    if (!value) return 'You must choose an option';
+                }
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    var critic = result.value === '111' ? 1 : (result.value === '222' ? 2 : 3);
+                    updateFieldValue('updateCriticalityTLverfcn', critic + '¥' + seqId + '¥' + getEmpCode());
+                }
+            });
+        }
+
+        function EditFields(el) {
+            var typ = Number($(el).attr('data-typ'));
+            var seqId = $(el).attr('data-seq');
+            var curVal = $(el).attr('data-val') || '';
+            var label = typ === 331 ? 'Edit MRP' : 'Edit Unit Price';
+            var emptyMsg = typ === 331 ? 'MRP cannot be empty' : 'Unit price cannot be empty';
+
+            Swal.fire({
+                title: label,
+                input: 'text',
+                inputValue: curVal,
+                showCancelButton: true,
+                confirmButtonText: 'Submit',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false,
+                inputValidator: function (value) {
+                    if (!value || !value.trim()) return emptyMsg;
+                    if (!isPositiveInteger(value)) return 'Invalid Data';
+                }
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    updateFieldValue('updateFieldsHDverification2', result.value.trim() + '¥' + seqId + '¥' + typ);
+                }
+            });
+        }
+
+        function updateFieldValue(queryString, inputStr) {
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_UPD_FIELD^" + queryString + "~" + inputStr },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var out = extractScalar(res);
+                    if (out === "111") {
+                        Swal.fire('Success', 'Updated Successfully!', 'success').then(VerificationReport);
+                    } else {
+                        Swal.fire('Failed', 'Something went wrong, Please try after some time!', 'error').then(VerificationReport);
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'Failed to update value.', 'error');
+                }
+            });
+        }
+
+        function Reject(el) {
+            var seqId = $(el).attr('data-seq');
+
+            Swal.fire({
+                title: 'Confirm Reject',
+                text: 'Are you Confirm to Reject this Asset !!!',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, Reject',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false
+            }).then(function (confirmRes) {
+                if (!confirmRes.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Add Remark',
+                    input: 'text',
+                    inputPlaceholder: 'Enter your remark here...',
+                    showCancelButton: true,
+                    confirmButtonText: 'Submit',
+                    cancelButtonText: 'Cancel',
+                    allowOutsideClick: false,
+                    preConfirm: function (remark) {
+                        var trimmed = (remark || '').trim();
+                        if (!trimmed) {
+                            Swal.showValidationMessage('Please enter a remark');
+                            return false;
+                        }
+                        if (trimmed.length < 8) {
+                            Swal.showValidationMessage('Enter remark with Minimum 8 Characters !!');
+                            return false;
+                        }
+                        return trimmed;
+                    }
+                }).then(function (result) {
+                    if (result.isConfirmed && result.value) {
+                        submitHelpdeskAction('HelpdeskReject', seqId, result.value);
+                    }
+                });
+            });
+        }
+
+        function Verify(el) {
+            var seqId = $(el).attr('data-seq');
+
+            Swal.fire({
+                title: 'Confirm Verification',
+                text: 'Are you Sure, that you verified this Asset ?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, Verify',
+                cancelButtonText: 'Cancel',
+                allowOutsideClick: false
+            }).then(function (confirmRes) {
+                if (!confirmRes.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Add Remark',
+                    input: 'text',
+                    inputPlaceholder: 'Enter your remark here...',
+                    showCancelButton: true,
+                    confirmButtonText: 'Submit',
+                    cancelButtonText: 'Cancel',
+                    allowOutsideClick: false,
+                    preConfirm: function (remark) {
+                        var trimmed = (remark || '').trim();
+                        if (!trimmed) {
+                            Swal.showValidationMessage('Please enter a remark');
+                            return false;
+                        }
+                        if (trimmed.length < 8) {
+                            Swal.showValidationMessage('Enter remark with Minimum 8 Characters !!');
+                            return false;
+                        }
+                        return trimmed;
+                    }
+                }).then(function (result) {
+                    if (result.isConfirmed && result.value) {
+                        submitHelpdeskAction('HelpdeskVerified', seqId, result.value);
+                    }
+                });
+            });
+        }
+
+        function submitHelpdeskAction(queryString, seqId, remark) {
+            $('.action-btn').prop('disabled', true);
+            var cleanRemark = remark.replace(/[~^]/g, ' ');
+            var payload = queryString + '~' + seqId + '~' + getEmpCode() + '~' + cleanRemark;
+            var isReject = queryString === 'HelpdeskReject';
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_ACTION^" + payload },
+                success: function (res) {
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var out = extractScalar(res);
+                    if (out && out !== "444" && out !== "1" && out !== "2" && out !== "3") {
+                        if (isReject) {
+                            Swal.fire({
+                                title: out,
+                                text: 'Selected Asset has been Rejected',
+                                icon: 'success',
+                                allowOutsideClick: false
+                            }).then(VerificationReport);
+                        } else {
+                            var parts = out.split('~');
+                            var imacSR = parts[0] || '';
+                            var assetTag = parts[1] || '';
+
+                            Swal.fire({
+                                title: 'Verified ! Ticket : ' + imacSR,
+                                text: 'AssetTag Number Generated: ' + assetTag,
+                                icon: 'success',
+                                allowOutsideClick: false
+                            }).then(VerificationReport);
+                        }
+                    } else if (out === "1") {
+                        Swal.fire('Info', isReject
+                            ? 'This Asset Already Rejected, you cannot Reject again, Wait Until Reloaded'
+                            : 'This Asset Already Rejected, you cannot Raise the Ticket, Wait Until Reloaded', 'info').then(VerificationReport);
+                    } else if (out === "2") {
+                        Swal.fire('Info', isReject
+                            ? 'This Asset Already Generated the Ticket, you cannot Reject, Wait Until Reloaded'
+                            : 'This Asset Already Generated the Ticket, you cannot Raise the Ticket again, Wait Until Reloaded', 'info').then(VerificationReport);
+                    } else if (out === "3") {
+                        Swal.fire('Info', 'This Asset is in under Tech lead recommendation', 'info').then(VerificationReport);
+                    } else {
+                        Swal.fire('Error', 'Something Went Wrong!', 'error');
+                        $('.action-btn').prop('disabled', false);
+                    }
+                },
+                error: function () {
+                    Swal.fire('Error', 'Failed to process request.', 'error');
+                    $('.action-btn').prop('disabled', false);
+                }
+            });
+        }
+
+        function Doc(el) {
+            var typ = Number($(el).attr('data-typ'));
+            var seqId = $(el).attr('data-seq') || '';
+            var docName = $(el).attr('data-doc') || '';
+            var queryFlag = typ === 111 ? 'GetDocument' : 'GetDocument2';
+
+            if (!docName) {
+                Swal.fire('Info', 'No Attachment', 'info');
+                return;
+            }
+
+            $('#loading').show();
+
+            $.ajax({
+                type: "POST",
+                url: postApiUrl(),
+                data: { datas: "HD_VERIFY_VIEW_DOC^" + queryFlag + "~" + seqId },
+                success: function (res) {
+                    $('#loading').hide();
+                    if (res === "TOKENEXPIRED") {
+                        Swal.fire("Session Expired", "Please login again", "warning").then(redirectToIndex);
+                        return;
+                    }
+
+                    var data = safeJsonParse(res);
+                    var base64Data = (Array.isArray(data) && data.length > 0) ? Object.values(data[0])[0] : null;
+
+                    if (!base64Data) {
+                        Swal.fire('Info', 'No Attachment', 'info');
+                        return;
+                    }
+
+                    if (String(base64Data).includes(',')) {
+                        base64Data = String(base64Data).split(',').pop();
+                    }
+
+                    var link = document.createElement('a');
+                    link.href = 'data:application/octet-stream;base64,' + String(base64Data).replace(/\s/g, '');
+                    link.download = seqId + docName;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                },
+                error: function () {
+                    $('#loading').hide();
+                    Swal.fire('Error', 'Failed to download attachment.', 'error');
+                }
+            });
+        }
+
+        function searchTable() {
+            var input = document.getElementById("searchInput").value.toLowerCase();
+            var table = document.getElementById("tblReportData");
+            var rows = table.getElementsByTagName("tr");
+            var count = 0;
+
+            for (var i = 1; i < rows.length; i++) {
+                var cells = rows[i].getElementsByTagName("td");
+                var found = false;
+                for (var j = 0; j < cells.length; j++) {
+                    if (cells[j].textContent.toLowerCase().indexOf(input) > -1) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) {
+                    rows[i].style.display = "";
+                    count++;
+                } else {
+                    rows[i].style.display = "none";
+                }
+            }
+
+            if (input.length === 0) {
+                $('#RowCount').hide();
+            } else {
+                $('#RowCount').show().text(count + ' Rows Selected');
+            }
+        }
+    </script>
+</body>
+</html>
+        
