@@ -1,1 +1,616 @@
 
+    ELSIF p_flag = 'REPORT_ALL_ACCESS_CHECK' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'AccessCheckingHO',
+            p_parval2 => v_spliter_a(1),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'REPORT_ALL_GET_DATA' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => 'ReportAll',
+            p_parval2 => p_pageval,
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+    ELSIF p_flag = 'REPORT_ALL_VIEW_DOC' THEN
+        PROC_ITSM(
+            p_flag    => 'ITSM',
+            p_pageval => 'proc_rtse_purchased_item',
+            p_parval1 => v_spliter_a(1),
+            p_parval2 => v_spliter_a(2),
+            p_parval3 => '',
+            p_OutMsg  => p_as_outresult
+        );
+
+
+
+@{
+    ViewData["Title"] = "Report Page";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<style>
+    #reportContainer {
+        width: 95%;
+        background-color: #f4f4f4;
+        padding: 1%;
+        margin: 15px auto;
+        border-radius: 12px;
+        display: none;
+    }
+
+    .report-box {
+        padding: 1%;
+    }
+
+    #tblReportDataIMAC thead {
+        font-weight: bolder !important;
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 5 !important;
+    }
+
+    #tblReportDataIMAC {
+        border-radius: 18px;
+        margin-top: 0;
+        font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;
+        font-size: 14px;
+        text-align: center;
+        position: relative;
+        background-color: #ffffff;
+    }
+
+    .fa-eye {
+        cursor: pointer !important;
+    }
+
+    .blink {
+        animation: blink 1s linear infinite;
+    }
+
+    #ui-datepicker-div {
+        z-index: 1050 !important;
+    }
+
+    @@keyframes blink {
+        0% {
+            opacity: 1;
+        }
+
+        50% {
+            opacity: 0;
+        }
+
+        100% {
+            opacity: 1;
+        }
+    }
+</style>
+
+<div class="container-fluid" id="reportContainer">
+    <div class="report-box">
+        <div class="row align-items-center">
+            <div class="col-md-10">
+                <h2 style="color: #808080;">
+                    <span style="color: #00b0ff; font-weight: bolder;">
+                        <i class="fa fa-check-circle"></i> Report
+                    </span> Page
+                </h2>
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-outline-dark w-100" id="GetReport" onclick="excelreport()">Export</button>
+            </div>
+        </div>
+
+        <hr />
+
+        <h4 id="loading" class="blink text-center" style="color: #0d6d9b; display: none;">Please wait...</h4>
+
+        <div class="row align-items-start mb-3">
+            <div class="col-md-3">
+                <input type="text" class="form-control" id="searchInput" style="width: 95%;" placeholder="Search rows..." oninput="searchTable()" />
+                <span id="RowCount" style="font-size: 11px; color: #555; display: none;"></span>
+            </div>
+            <div class="col-md-2">
+                <input type="text" class="form-control" id="FrmDt" style="width: 95%; background-color: white; cursor: pointer;" placeholder="From Date..." title="Requested From Date" readonly="readonly" />
+            </div>
+            <div class="col-md-2">
+                <input type="text" class="form-control" id="ToDt" style="width: 95%; background-color: white; cursor: pointer;" placeholder="To Date..." title="Requested To Date" readonly="readonly" />
+            </div>
+            <div class="col-md-4">
+                <select class="form-select form-control" id="RptType" style="width: 100%;" title="Choose Report Type">
+                    <option value="1">All Report</option>
+                    <option value="2">REJECTED REPORT</option>
+                    <option value="3">PENDING REPORT</option>
+                    <option value="4">ASSET TAG NOT REQUIRED</option>
+                    <option value="5">ASSET TAG &amp; SR GENERATED</option>
+                    <option value="6">REFRESHMENT OF ASSET DETAILS</option>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-success w-100" id="DateSearch" onclick="GetDateWise()">Get</button>
+            </div>
+        </div>
+
+        <div class="table-responsive" style="overflow: auto; height: 420px; width: 100%;">
+            <table class="table table-hover table-bordered" id="tblReportDataIMAC"></table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const pageRoot = '@ViewData["root"]';
+    const rawEmpCode = '@ViewData["EmpCode"]';
+    const userId = rawEmpCode ? rawEmpCode.split('!')[0] : '';
+
+    function postApiUrl() {
+        return window.location.hostname === "localhost"
+            ? "/Others/postAPIData"
+            : "/" + pageRoot + "/Others/postAPIData";
+    }
+
+    function safeJsonParse(res) {
+        if (!res) return [];
+        if (typeof res !== "string") return res;
+        if (res.trim() === "") return [];
+        try {
+            var parsed = JSON.parse(res);
+            if (typeof parsed === "string") {
+                return JSON.parse(parsed);
+            }
+            return parsed;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    $(document).ready(function () {
+        var today = new Date();
+        var day = String(today.getDate()).padStart(2, '0');
+        var month = today.toLocaleString('en-US', { month: 'long' });
+        var year = today.getFullYear();
+        var formattedDate = day + '/' + month + '/' + year;
+
+        $("#FrmDt").val(formattedDate).datepicker({
+            dateFormat: 'dd/MM/yy',
+            changeMonth: true,
+            changeYear: true,
+            maxDate: 0,
+            onSelect: function (dateText) {
+                $("#ToDt").datepicker("option", "minDate", dateText);
+            }
+        });
+
+        $("#ToDt").val(formattedDate).datepicker({
+            dateFormat: 'dd/MM/yy',
+            changeMonth: true,
+            changeYear: true,
+            maxDate: 0
+        });
+
+        AccessCheck();
+    });
+
+    function AccessCheck() {
+        $.ajax({
+            type: "POST",
+            url: postApiUrl(),
+            data: { datas: "REPORT_ALL_ACCESS_CHECK^" + userId + "^1" },
+            success: function (res) {
+                var data = safeJsonParse(res);
+                var accessCount = 0;
+                if (Array.isArray(data) && data.length > 0) {
+                    accessCount = Number(Object.values(data[0])[0]) || 0;
+                }
+
+                if (accessCount > 0) {
+                    $('#reportContainer').show();
+                    ReportAll();
+                } else {
+                    Swal.fire({
+                        title: 'Access Denied',
+                        text: 'You are Not Authorised to View this',
+                        icon: 'warning',
+                        showConfirmButton: true
+                    }).then(function () {
+                        window.history.back();
+                    });
+                }
+            },
+            error: function () {
+                Swal.fire('Error', 'Failed to verify user access.', 'error');
+            }
+        });
+    }
+
+    function GetDateWise() {
+        ReportAll();
+    }
+
+    function ReportAll() {
+        $('#loading').show();
+        var fromDate = $("#FrmDt").val();
+        var toDate = $("#ToDt").val();
+        var rptTyp = $("#RptType").val();
+        var payload = fromDate + '~' + toDate + '~' + rptTyp;
+
+        $.ajax({
+            type: "POST",
+            url: postApiUrl(),
+            data: { datas: "REPORT_ALL_GET_DATA^" + payload + "^1" },
+            success: function (res) {
+                var data = safeJsonParse(res);
+                ImacReportTable(Array.isArray(data) ? data : []);
+            },
+            error: function () {
+                $('#loading').hide();
+                Swal.fire('Error', 'Failed to fetch report data.', 'error');
+            }
+        });
+    }
+
+    function getStatusBadge(assetTagStatus, statusCode) {
+        if (assetTagStatus == 1 && statusCode == 2) {
+            return '<span style="color: green;"><i class="fa fa-check-square"></i> Verified</span>';
+        }
+        if (assetTagStatus == 1 && statusCode == 1) {
+            return '<span style="color: red;"><i class="fa fa-times"></i> Rejected</span>';
+        }
+        if (assetTagStatus == 1 && statusCode == 0) {
+            return '<span style="color: orange;"><i class="fa fa-history"></i> IMAC Pending</span>';
+        }
+        if (assetTagStatus == 1 && statusCode == 3) {
+            return '<span style="color: orange;"><i class="fa fa-exclamation-triangle"></i> Recommendation Pending</span>';
+        }
+        if (assetTagStatus == 1 && statusCode == 4) {
+            return '<span style="color: red;"><i class="fa fa-times"></i> Techlead Rejected</span>';
+        }
+        if (assetTagStatus == 2 && statusCode == 0) {
+            return '<span style="color: blue;">Tag Not Required</span>';
+        }
+        return escapeHtml(statusCode);
+    }
+
+    function getCriticalityColor(val) {
+        if (val === 'HIGH') return 'red';
+        if (val === 'MEDIUM') return 'orange';
+        if (val === 'LOW') return 'green';
+        return 'inherit';
+    }
+
+    function ImacReportTable(rows) {
+        $('#loading').hide();
+        $('#tblReportDataIMAC').empty();
+        $('#searchInput').val('');
+        $('#RowCount').hide();
+
+        if (!rows || rows.length === 0) {
+            Swal.fire('Info', 'No data available in this date, kindly choose another date.', 'info');
+            return;
+        }
+
+        var rptType = $('#RptType').val();
+        var html = '';
+
+        if (rptType === '1' || rptType === '2' || rptType === '3' || rptType === '5') {
+            html += '<thead class="bg-dark text-white"><tr>' +
+                '<th>S.No</th><th>Status</th><th>Criticality</th><th>AssetTag</th><th>IMAC SR</th><th>MAFIL Asset</th>' +
+                '<th>BrID</th><th>Branch</th><th>Region</th><th>Zonal</th><th>RTSE_ID</th><th>RTSE</th>' +
+                '<th>Department</th><th>Date</th><th>Asset</th><th>Make</th><th>Model</th><th>Asset User</th>' +
+                '<th>Serial</th><th>Warranty Start</th><th>Warranty End</th><th>Available Status</th><th>Working Condition</th>' +
+                '<th>As per Circular</th><th>Purchase order specification</th><th>Less than MRP</th>' +
+                '<th>PO Number</th><th>PR Number</th><th>MRP</th><th>Unit Price</th>' +
+                '<th>Techlead usr</th><th>Techlead Dt</th><th>Techlead Remark</th>' +
+                '<th>Verified Dt</th><th>Verified Emp</th><th>Helpdesk Remark</th>' +
+                '</tr></thead><tbody class="border border-dark">';
+
+            rows.forEach(function (row, i) {
+                var v = Object.values(row).map(function (x) { return x === null || x === undefined ? '' : String(x); });
+                var statusHtml = getStatusBadge(v[17], v[16]);
+                var critColor = getCriticalityColor(v[37]);
+
+                html += '<tr>' +
+                    '<td>' + (i + 1) + '</td>' +
+                    '<td class="editable-cell">' + statusHtml + '<br/>' +
+                    '<i class="fa fa-eye" style="color: #7460ee;" title="View Uploaded Documents" ' +
+                    'data-id="' + escapeHtml(v[0]) + '" data-doc1="' + escapeHtml(v[38]) + '" data-doc2="' + escapeHtml(v[39]) + '" ' +
+                    'onclick="ViewDocument(this)"></i></td>' +
+                    '<td style="color: ' + critColor + '; font-weight: bold;">' + escapeHtml(v[37]) + '</td>' +
+                    '<td>' + escapeHtml(v[20]) + '</td>' +
+                    '<td>' + escapeHtml(v[19]) + '</td>' +
+                    '<td>' + escapeHtml(v[31]) + '</td>' +
+                    '<td>' + escapeHtml(v[1]) + '</td>' +
+                    '<td>' + escapeHtml(v[2]) + '</td>' +
+                    '<td>' + escapeHtml(v[3]) + '</td>' +
+                    '<td>' + escapeHtml(v[4]) + '</td>' +
+                    '<td>' + escapeHtml(v[5]) + '</td>' +
+                    '<td>' + escapeHtml(v[6]) + '</td>' +
+                    '<td>' + escapeHtml(v[24]) + '</td>' +
+                    '<td>' + escapeHtml(v[18]) + '</td>' +
+                    '<td>' + escapeHtml(v[7]) + '</td>' +
+                    '<td>' + escapeHtml(v[8]) + '</td>' +
+                    '<td>' + escapeHtml(v[9]) + '</td>' +
+                    '<td>' + escapeHtml(v[29]) + '</td>' +
+                    '<td>' + escapeHtml(v[10]) + '</td>' +
+                    '<td>' + escapeHtml(v[11]) + '</td>' +
+                    '<td>' + escapeHtml(v[30]) + '</td>' +
+                    '<td>' + escapeHtml(v[12]) + '</td>' +
+                    '<td>' + escapeHtml(v[13]) + '</td>' +
+                    '<td>' + escapeHtml(v[32]) + '</td>' +
+                    '<td>' + escapeHtml(v[33]) + '</td>' +
+                    '<td>' + escapeHtml(v[34]) + '</td>' +
+                    '<td>' + escapeHtml(v[14]) + '</td>' +
+                    '<td>' + escapeHtml(v[15]) + '</td>' +
+                    '<td>' + escapeHtml(v[35]) + '</td>' +
+                    '<td>' + escapeHtml(v[36]) + '</td>' +
+                    '<td>' + escapeHtml(v[26]) + '</td>' +
+                    '<td>' + escapeHtml(v[27]) + '</td>' +
+                    '<td>' + escapeHtml(v[28]) + '</td>' +
+                    '<td>' + escapeHtml(v[21]) + '</td>' +
+                    '<td>' + escapeHtml(v[22]) + '</td>' +
+                    '<td>' + escapeHtml(v[23]) + '</td>' +
+                    '</tr>';
+            });
+
+            html += '</tbody>';
+        } else if (rptType === '4') {
+            html += '<thead class="bg-dark text-white"><tr>' +
+                '<th>S.No</th><th>Status</th><th>Criticality</th><th>MAFIL Asset</th>' +
+                '<th>BrID</th><th>Branch</th><th>Region</th><th>Zonal</th><th>RTSE_ID</th><th>RTSE</th>' +
+                '<th>Department</th><th>Date</th><th>Asset</th><th>Make</th><th>Model</th><th>Asset User</th>' +
+                '<th>Serial</th><th>Warranty Start</th><th>Available Status</th><th>Working Condition</th>' +
+                '<th>As per Circular</th><th>Purchase order specification</th><th>Less than MRP</th>' +
+                '<th>PO Number</th><th>PR Number</th><th>MRP</th><th>Unit Price</th><th>Invoice Date</th>' +
+                '<th>Techlead usr</th><th>Techlead Dt</th><th>Techlead Remark</th>' +
+                '</tr></thead><tbody class="border border-dark">';
+
+            rows.forEach(function (row, i) {
+                var v = Object.values(row).map(function (x) { return x === null || x === undefined ? '' : String(x); });
+                var statusHtml = getStatusBadge(v[17], v[16]);
+                var critColor = getCriticalityColor(v[37]);
+
+                html += '<tr>' +
+                    '<td>' + (i + 1) + '</td>' +
+                    '<td class="editable-cell">' + statusHtml + '<br/>' +
+                    '<i class="fa fa-eye" style="color: #7460ee;" title="View Uploaded Documents" ' +
+                    'data-id="' + escapeHtml(v[0]) + '" data-doc1="' + escapeHtml(v[38]) + '" data-doc2="' + escapeHtml(v[39]) + '" ' +
+                    'onclick="ViewDocument(this)"></i></td>' +
+                    '<td style="color: ' + critColor + '; font-weight: bold;">' + escapeHtml(v[37]) + '</td>' +
+                    '<td>' + escapeHtml(v[31]) + '</td>' +
+                    '<td>' + escapeHtml(v[1]) + '</td>' +
+                    '<td>' + escapeHtml(v[2]) + '</td>' +
+                    '<td>' + escapeHtml(v[3]) + '</td>' +
+                    '<td>' + escapeHtml(v[4]) + '</td>' +
+                    '<td>' + escapeHtml(v[5]) + '</td>' +
+                    '<td>' + escapeHtml(v[6]) + '</td>' +
+                    '<td>' + escapeHtml(v[24]) + '</td>' +
+                    '<td>' + escapeHtml(v[18]) + '</td>' +
+                    '<td>' + escapeHtml(v[7]) + '</td>' +
+                    '<td>' + escapeHtml(v[8]) + '</td>' +
+                    '<td>' + escapeHtml(v[9]) + '</td>' +
+                    '<td>' + escapeHtml(v[29]) + '</td>' +
+                    '<td>' + escapeHtml(v[10]) + '</td>' +
+                    '<td>' + escapeHtml(v[11]) + '</td>' +
+                    '<td>' + escapeHtml(v[12]) + '</td>' +
+                    '<td>' + escapeHtml(v[13]) + '</td>' +
+                    '<td>' + escapeHtml(v[32]) + '</td>' +
+                    '<td>' + escapeHtml(v[33]) + '</td>' +
+                    '<td>' + escapeHtml(v[34]) + '</td>' +
+                    '<td>' + escapeHtml(v[14]) + '</td>' +
+                    '<td>' + escapeHtml(v[15]) + '</td>' +
+                    '<td>' + escapeHtml(v[35]) + '</td>' +
+                    '<td>' + escapeHtml(v[36]) + '</td>' +
+                    '<td>' + escapeHtml(v[25]) + '</td>' +
+                    '<td>' + escapeHtml(v[26]) + '</td>' +
+                    '<td>' + escapeHtml(v[27]) + '</td>' +
+                    '<td>' + escapeHtml(v[28]) + '</td>' +
+                    '</tr>';
+            });
+
+            html += '</tbody>';
+        } else if (rptType === '6') {
+            html += '<thead class="bg-dark text-white"><tr>' +
+                '<th>S.No</th><th>Status</th><th>Criticality</th><th>Old AssetTag</th><th>IMAC SR</th>' +
+                '<th>BrID</th><th>Branch</th><th>Region</th><th>Zonal</th><th>RTSE_ID</th><th>RTSE</th>' +
+                '<th>Date</th><th>Asset</th><th>Make</th><th>Model</th><th>Serial</th><th>Warranty Start</th>' +
+                '<th>Old PO Number</th><th>Old PR Number</th><th>MRP</th><th>Unit Price</th><th>Decommissioned Date</th>' +
+                '</tr></thead><tbody class="border border-dark">';
+
+            rows.forEach(function (row, i) {
+                var v = Object.values(row).map(function (x) { return x === null || x === undefined ? '' : String(x); });
+                var statusHtml = getStatusBadge(v[17], v[16]);
+                var critColor = getCriticalityColor(v[37]);
+
+                html += '<tr>' +
+                    '<td>' + (i + 1) + '</td>' +
+                    '<td class="editable-cell">' + statusHtml + '<br/>' +
+                    '<i class="fa fa-eye" style="color: #7460ee;" title="View Uploaded Documents" ' +
+                    'data-id="' + escapeHtml(v[0]) + '" data-doc1="' + escapeHtml(v[38]) + '" data-doc2="' + escapeHtml(v[39]) + '" ' +
+                    'onclick="ViewDocument(this)"></i></td>' +
+                    '<td style="color: ' + critColor + '; font-weight: bold;">' + escapeHtml(v[37]) + '</td>' +
+                    '<td>' + escapeHtml(v[20]) + '</td>' +
+                    '<td>' + escapeHtml(v[19]) + '</td>' +
+                    '<td>' + escapeHtml(v[1]) + '</td>' +
+                    '<td>' + escapeHtml(v[2]) + '</td>' +
+                    '<td>' + escapeHtml(v[3]) + '</td>' +
+                    '<td>' + escapeHtml(v[4]) + '</td>' +
+                    '<td>' + escapeHtml(v[5]) + '</td>' +
+                    '<td>' + escapeHtml(v[6]) + '</td>' +
+                    '<td>' + escapeHtml(v[18]) + '</td>' +
+                    '<td>' + escapeHtml(v[7]) + '</td>' +
+                    '<td>' + escapeHtml(v[8]) + '</td>' +
+                    '<td>' + escapeHtml(v[9]) + '</td>' +
+                    '<td>' + escapeHtml(v[10]) + '</td>' +
+                    '<td>' + escapeHtml(v[11]) + '</td>' +
+                    '<td>' + escapeHtml(v[14]) + '</td>' +
+                    '<td>' + escapeHtml(v[15]) + '</td>' +
+                    '<td>' + escapeHtml(v[35]) + '</td>' +
+                    '<td>' + escapeHtml(v[36]) + '</td>' +
+                    '<td>' + escapeHtml(v[25]) + '</td>' +
+                    '</tr>';
+            });
+
+            html += '</tbody>';
+        }
+
+        $('#tblReportDataIMAC').html(html);
+    }
+
+    function ViewDocument(el) {
+        var id = $(el).attr('data-id') || '';
+        var doc1 = $(el).attr('data-doc1') || '';
+        var doc2 = $(el).attr('data-doc2') || '';
+
+        Swal.fire({
+            title: 'View Uploaded Documents',
+            input: 'radio',
+            showCancelButton: true,
+            confirmButtonText: 'Download',
+            cancelButtonText: 'Cancel',
+            allowOutsideClick: false,
+            inputOptions: {
+                '111': 'Invoice Copy',
+                '222': 'MRP Image'
+            },
+            inputValidator: function (value) {
+                if (!value) return 'You must choose an option';
+            }
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+
+            var selectedOption = result.value;
+            if (selectedOption === '111') {
+                if (!doc1) {
+                    Swal.fire('Warning', 'Invoice Copy not Uploaded', 'warning');
+                    return;
+                }
+                DownloadDocument('getdocument11', id, doc1);
+            } else if (selectedOption === '222') {
+                if (!doc2) {
+                    Swal.fire('Warning', 'MRP Image not Uploaded', 'warning');
+                    return;
+                }
+                DownloadDocument('getdocument22', id, doc2);
+            }
+        });
+    }
+
+    function DownloadDocument(queryStr, id, doc) {
+        $('#loading').show();
+
+        $.ajax({
+            type: "POST",
+            url: postApiUrl(),
+            data: { datas: "REPORT_ALL_VIEW_DOC^" + queryStr + "~" + id + "^1" },
+            success: function (res) {
+                $('#loading').hide();
+                var data = safeJsonParse(res);
+                var base64Data = (Array.isArray(data) && data.length > 0) ? Object.values(data[0])[0] : null;
+
+                if (!base64Data) {
+                    Swal.fire('Info', 'No Attachment', 'info');
+                    return;
+                }
+
+                if (String(base64Data).includes(',')) {
+                    base64Data = String(base64Data).split(',').pop();
+                }
+
+                var link = document.createElement('a');
+                link.href = 'data:application/octet-stream;base64,' + String(base64Data).replace(/\s/g, '');
+                link.download = id + doc;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            },
+            error: function () {
+                $('#loading').hide();
+                Swal.fire('Error', 'Failed to download attachment.', 'error');
+            }
+        });
+    }
+
+    function searchTable() {
+        var input = document.getElementById("searchInput").value.toLowerCase();
+        var table = document.getElementById("tblReportDataIMAC");
+        var rows = table.getElementsByTagName("tr");
+        var count = 0;
+
+        for (var i = 1; i < rows.length; i++) {
+            var cells = rows[i].getElementsByTagName("td");
+            var found = false;
+            for (var j = 0; j < cells.length; j++) {
+                if (cells[j].textContent.toLowerCase().indexOf(input) > -1) {
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                rows[i].style.display = "";
+                count++;
+            } else {
+                rows[i].style.display = "none";
+            }
+        }
+
+        if (input.length === 0) {
+            $('#RowCount').hide();
+        } else {
+            $('#RowCount').show().text(count + ' Rows Selected');
+        }
+    }
+
+    function excelreport() {
+        var tab = document.getElementById('tblReportDataIMAC');
+        if (!tab || tab.rows.length === 0) {
+            Swal.fire('Info', 'No data to export.', 'info');
+            return;
+        }
+
+        var tabText = "<table border='2px'>";
+        for (var j = 0; j < tab.rows.length; j++) {
+            if (tab.rows[j].style.display === "none") continue;
+            tabText += "<tr>" + tab.rows[j].innerHTML + "</tr>";
+        }
+        tabText += "</table>";
+
+        tabText = tabText.replace(/<a[^>]*>|<\/a>/gi, "");
+        tabText = tabText.replace(/<img[^>]*>/gi, "");
+        tabText = tabText.replace(/<input[^>]*>|<\/input>/gi, "");
+        tabText = tabText.replace(/<i[^>]*>|<\/i>/gi, "");
+
+        var fileName = "StatusReport for " + $("#RptType option:selected").text() + " from " + $("#FrmDt").val() + " to " + $("#ToDt").val() + ".xls";
+        var blob = new Blob([tabText], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+</script>
