@@ -1,1 +1,1092 @@
 
+<%@ Page Title="" Language="C#" MasterPageFile="~/Main.Master" AutoEventWireup="true" CodeBehind="RTSE_Detail.aspx.cs" Inherits="IT_SM_Tool.RTSE.RTSE_Detail" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="head" runat="server">
+     <link href="StyleAutoComplete.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+
+    <script src="js/RTSE_Detail.js"?<%=DateTime.Now.Ticks.ToString()%>"></script>
+    <script src="AutoCompleteJS.js?<%=DateTime.Now.Ticks.ToString()%>"></script> 
+
+     <script type="text/javascript">     
+        function isNumber(evt, val1, isDec) {
+             evt = (evt) ? evt : window.event;
+            var charCode = (evt.which) ? evt.which : evt.keyCode;  
+            
+            if (isDec == 0 && charCode == 46) {                 
+                return false;
+            } else if (isDec == 1 && charCode == 46) {                
+                var dec = val1.split('.');                 
+                if (dec.length > 1 && charCode == 46) {
+                  return false;
+                }
+            }
+            
+            if (charCode == 37 || charCode == 39 || charCode == 46) {
+                return true;
+            }
+             if ( (charCode > 31 && charCode < 48) || charCode > 57) {
+               return false;
+             }
+            return true;
+        }
+
+       
+        
+</script>
+
+</asp:Content>
+<asp:Content ID="Content2" ContentPlaceHolderID="ContentPlaceHolder1" runat="server">
+    <div class="page-breadcrumb">
+<div class="row">
+<div class="col-8 align-self-center">
+<h4 class="page-title" style="font-size:2vw;">RTSE MODULE</h4>                        
+</div>
+</div>
+</div>
+<div class="row">
+<div class="col-12">
+<div class="card card-5 rightmarg" style="height:800px"> 
+<form class="form-horizontal">
+     <div class="tab-content" id="myTabContent" style="padding-top:30px">
+   
+             <div class="col-md-3">
+                        <div class="form-group">
+                           <label for="agreemntfrom">Reassign By:</label>
+                            <br /><br />
+
+                      <div class="custom-control custom-radio">
+                                    <input type="radio" id="radArea" name="radar" class="custom-control-input" onclick="showTypes1()">
+                                    <label class="custom-control-label" for="radArea">RTSEs AREA REASSIGN</label>
+                          </div>
+                           
+                          <div class="custom-control custom-radio">
+                                    <input type="radio" id="radBranch" name="radar" class="custom-control-input" onclick="showTypes1()">
+                                    <label class="custom-control-label" for="radBranch">RTSEs BRANCH REASSIGN </label>
+                          </div>
+
+                            <div class="custom-control custom-radio">
+                                    <input type="radio" id="radBranchAsgn" name="radar" class="custom-control-input" onclick="showTypes2()">
+<label class="custom-control-label" for="radBranchAsgn">
+    NEW BRANCH ASSIGN
+</label>                          </div>
+                          </div>
+               </div>
+          <!-- NEW BRANCH ASSIGN -->
+<div id="se_newbranchassign" class="col-md-12" style="display:none">
+
+    <!-- Branch Search -->
+    <div class="row">
+        <div class="col-md-6">
+            <div class="form-group">
+                <label>Branch Name : <span class="text-danger">*</span></label>
+                <input type="text"
+                    class="form-control"
+                    id="txtBranchName"
+                    placeholder="Search Branch Name..." onkeyup="LoadingDataAutoComplete(this.id, this.value,'2','br123','ITSM','GETRTSEBRANSEARCH','');this.value = this.value.toUpperCase();" onchange="DisableBranch()"/>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <br />
+            <div class="form-group">
+                <input id="btnBranchSearch"
+                    type="button"
+                    value="Search"
+                    class="btn-input"
+                    onclick="return SearchBranch();" />
+            </div>
+        </div>
+    </div>
+
+    <!-- Show After Search -->
+    <div id="divBranchDetails">
+
+        <div class="row">
+
+            <!-- Region -->
+            <div class="col-md-4">
+                <div class="form-group">
+                    <label>Region : <span class="text-danger">*</span></label>
+                    <input type="text"
+                        class="form-control"
+                        id="txtRegion"
+                        readonly />
+                </div>
+            </div>
+
+            <!-- Area Dropdown -->
+            <div class="col-md-4">
+                <div class="form-group">
+                    <label>Area : <span class="text-danger">*</span></label>
+                   <input type="text"
+                    class="form-control"
+                    id="txtAreaName"
+                    placeholder="Search Area Name..." onkeyup="LoadingDataAutoComplete(this.id, this.value,'2','Ar123','ITSM','GETRTSEAREADTLS','');this.value = this.value.toUpperCase();" onchange="DisableArea()"/>
+            
+                </div>
+            </div>
+
+            <!-- Zone -->
+            <div class="col-md-4">
+                <div class="form-group">
+                    <label>Zone : <span class="text-danger">*</span></label>
+                    <input type="text"
+                        class="form-control"
+                        id="txtZone"
+                        readonly />
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RTSE Search -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="form-group">
+                    <label>RTSE Name : <span class="text-danger">*</span></label>
+
+                    <input type="text"
+                        class="form-control"
+                        id="txtNewRTSE"
+                        placeholder="Search RTSE Name..." onkeyup="LoadingDataAutoComplete(this.id, this.value,'3','EMPLOYEE123','ITSM','GETRTSEEMPFULL','');this.value = this.value.toUpperCase();" onchange="DisableRTSE()" /> 
+                         
+                </div>
+            </div>
+        </div>
+
+        <!-- Buttons -->
+        <div class="row">
+            <div class="col-md-12">
+
+                <div class="form-group col-md-6">
+
+                    <input id="btnAssign"
+                        type="button"
+                        value="Assign"
+                        class="btn-input"
+                        onclick="AssignBranch();" />
+
+                    <input id="btnExitAssign"
+                        type="button"
+                        value="Exit"
+                        class="btn-input"
+                        onclick="return frmExit();" />
+
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+</div>
+          <div id="se_by_rtse" class="col-md-12" style="display:none">
+
+                    <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Area Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_rtse" style="width:100%" name="reqname" placeholder="Search RTSE Area.." <%--onchange="getrtse()"--%> onkeyup="LoadingDataAutoComplete(this.id, this.value,'3','area','ITSM','GETRTSEAREA','');this.value = this.value.toUpperCase();" />     
+
+                        </div>
+                       </div>
+                    <div class="col-md-3"><br />
+                      <div class="form-group"> 
+                 
+                           <input id="serach" type="button"  value="Search" class="btn-input" onclick="return areasearch();" data-toggle="modal" data-backdrop="false" />
+                                                
+                     </div>   
+                   </div>
+                </div>
+
+                 <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Current RTSE Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_emp_nme" style="width:100%" name="employee_name" onkeyup="this.value = this.value.toUpperCase();LoadDataAutoCompleteGate(this.id, this.value.toUpperCase(),3);" onclick=""  onkeypress="<%--return isNumber(event, this.value, 'Y')--%>" readonly/>     
+                          
+                        </div>
+                       </div>
+                          </div>
+               <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Proposed RTSE Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_emp_nme2" style="width:100%" name="emp2" placeholder="Search proposed rtse name.." <%--onchange="getarea()"--%> onkeyup="LoadingDataAutoComplete(this.id, this.value,'3','EMPLOYEE','ITSM','GETRTSEEMP2','');this.value = this.value.toUpperCase();" />     
+
+                        </div>
+                       </div>
+                   <div class="col-md-3"><br />
+                      <div class="form-group"> 
+                 
+                           <input id="serachname" type="button"  value="Search" class="btn-input" onclick="return areanamesrch();" data-toggle="modal" data-backdrop="false" />
+                                                
+                     </div>   
+                   </div>
+                   </div>
+                <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Area Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_rtse_nme" style="width:100%" name="area_name" onkeyup="this.value = this.value.toUpperCase();LoadDataAutoCompleteGate(this.id, this.value.toUpperCase(),3);" onclick=""  onkeypress="<%--return isNumber(event, this.value, 'Y')--%>" readonly/>     
+                          
+                        </div>
+                       </div>
+                          </div>
+
+                      
+
+         
+           <div class="row">
+                        <div class="col-md-12" id="br_btn" >
+                           
+
+                                <div class="form-group col-md-6 ">
+                                        
+                                        <input id="btnCfm" type="button" value="Confirm" class="btn-input" onclick="return confirm();" data-toggle="modal" data-backdrop="false" />
+                                        <input id="btnExt" type="button" value="Exit" class="btn-input"  onclick="return frmExit();" data-toggle="modal" data-backdrop="false" />
+
+                                    </div>
+                            </div>
+               </div>
+              </div>
+       <%--  ---------------------%>
+          <div id="se_by_rtsebr" class="col-md-12" style="display:none">
+
+                    <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">RTSE Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_rtsenme" style="width:100%" name="reqname" placeholder="Search RTSE Name.." <%--onchange="getrtse()"--%> onkeyup="LoadingDataAutoComplete(this.id, this.value,'3','','ITSM','RTSENAMEBR','');this.value = this.value.toUpperCase();" />     
+
+                        </div>
+                       </div>
+                    <div class="col-md-3"><br />
+                      <div class="form-group"> 
+                 
+                           <input id="serachrbr" type="button"  value="Search" class="btn-input" onclick="return rtsebrsearch();" data-toggle="modal" data-backdrop="false" />
+                                                
+                     </div>   
+                   </div>
+                </div>
+
+                 <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Area Name:<span class="text-danger">*</span></label>
+
+                           <%--  <input type="text" class=" form-control" id="txt_ar_name" style="width:100%" name="employee_name" onkeyup="this.value = this.value.toUpperCase();LoadDataAutoCompleteGate(this.id, this.value.toUpperCase(),3);" onclick=""  readonly/>     --%>
+                           <select class="custom-select form-control" id="txt_ar_name" style="width: 100%" name="areanme" onchange="GetBrlist();"></select>
+
+                        </div>
+                       </div>
+                          </div>
+               <div class="row">
+                       <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Branch List:<span class="text-danger">*</span></label>
+
+                          <select class="custom-select form-control" id="ddlbr" style="width: 100%" name="brlist" <%--onchange="GetBrlist();"--%>></select>
+
+                        </div>
+                       </div>                
+               </div>
+                <div class="row">
+                        <div class="col-md-6">
+                        <div class="form-group">
+                           
+                             <label for="agreemntfrom">Proposed RTSE Name:<span class="text-danger">*</span></label>
+
+                             <input type="text" class=" form-control" id="txt_rtse_prop" style="width:100%" name="emp2" placeholder="Search proposed rtse name.." <%--onchange="getarea()"--%> onkeyup="LoadingDataAutoComplete(this.id, this.value,'3','EMPLOYEE','ITSM','GETRTSEEMPBR','');this.value = this.value.toUpperCase();" />     
+
+                        </div>
+                 </div>
+               </div>
+           <div class="row">
+                        <div class="col-md-12" id="br_btn2" >
+                           
+
+                                <div class="form-group col-md-6 ">
+                                        
+                                        <input id="btnCfm2" type="button" value="Confirm" class="btn-input" onclick="return confirmbr();" data-toggle="modal" data-backdrop="false" />
+                                        <input id="btnExt2" type="button" value="Exit" class="btn-input"  onclick="return frmExit();" data-toggle="modal" data-backdrop="false" />
+
+                                    </div>
+                            </div>
+               </div>
+            
+              </div>
+          </div>      
+       
+    </form>
+    </div>
+
+</div>
+ </div>
+  
+  <input id="hdUserId" type="hidden" runat="server"/>
+    <input type="hidden" id="hdSearchedBranch" />
+  <input id="hdBrid" type="hidden" runat="server"/>
+  <input id="Hidden1" type="hidden" runat="server"/>   
+  <input id="area" type="hidden" runat="server"/>   
+   <input id="br123" type="hidden" runat="server"/>   
+  <input id="EMPLOYEE" type="hidden" runat="server"/>  
+    <input type="hidden" id="hdZoneId" />
+    <input type="hidden" id="Ar123" runat="server"/>  
+    <input type="hidden" id="hdRegionId" />
+     <%-- <input type="hidden" id="hdRegionName" />--%>
+    <input id="EMPLOYEE123" type="hidden" runat="server"/>  
+</asp:Content>
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Web;
+using System.Web.Services;
+using System.Web.UI;
+using System.Web.UI.WebControls;
+
+namespace IT_SM_Tool.RTSE
+{
+    public partial class RTSE_Detail : System.Web.UI.Page
+    {
+        protected void Page_Load(object sender, EventArgs e)
+        {
+            string usr, bid;
+            if (string.IsNullOrEmpty(Session["username"] as string))
+            {
+                Response.Redirect("SessionExpired.aspx");
+            }
+            else
+            {
+                
+                usr = Session["username"].ToString();
+                bid = Session["branch_id"].ToString();
+               
+                this.hdUserId.Value = usr;
+                this.hdBrid.Value = bid;
+               
+                //hdPag.Value = Request.QueryString["pag"];
+            }
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string empaccess(string QueryString, string input)      
+        {
+            string str = "";
+            try
+            {
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("proc_ITSM", "ITSM", QueryString, input, "", "");
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        str = ds.Tables[0].Rows[0][0].ToString();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in access check: " + e.Message);
+            }
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string load_empnme(string QueryString, string input)
+        {
+            string str = "";
+            try
+            {
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("PROC_ITSM", "ITSM", QueryString, input, "", "");
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        str = ds.Tables[0].Rows[0][0].ToString();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in emp name load: " + e.Message);
+            }
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string rtsmconfirm(string QueryString, string input, string typ)
+        {
+            string str = "";
+            try
+            {
+                string user = HttpContext.Current.Session["username"].ToString();
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("proc_ITSM", "ITSM", QueryString, input, typ, user);
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        str = ds.Tables[0].Rows[0][0].ToString();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in rtsmconfirm: " + e.Message);
+            }
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+        public class getreqtype
+        {
+            public string brId { get; set; }
+            public string brName { get; set; }
+
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static List<getreqtype> getrtsebr(string QueryString, string input)
+        {
+            ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient();
+            List<getreqtype> gtreq = new List<getreqtype>();
+            DataSet ds = new DataSet();
+            ds = obj.GetDetails("PROC_ITSM", "ITSM", QueryString, input, "", "");
+
+            try
+            {
+                if (ds.Tables.Count > 0 && ds.Tables[0].Rows.Count > 0)
+                {
+                    foreach (DataRow dr in ds.Tables[0].Rows)
+                    {
+                        gtreq.Add(new getreqtype()
+                        {
+                            brId = CryptoHelper.Encrypt(dr[0].ToString()),
+                            brName = CryptoHelper.Encrypt(dr[1].ToString())
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in getrtsebr: " + ex.Message);
+            }
+
+            return gtreq;
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string load_brdtls(string QueryString, string input)
+        {
+            string str = "";
+            try
+            {
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("PROC_ITSM", "ITSM", QueryString, input, "", "");
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        str = ds.Tables[0].Rows[0][0].ToString() + "~" +
+                              ds.Tables[0].Rows[0][1].ToString();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in emp name load: " + e.Message);
+            }
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string load_areadtls(string QueryString, string input)
+        {
+            string str = "";
+
+            try
+            {
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("PROC_ITSM", "ITSM", QueryString, input, "", "");
+
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        List<string> areas = new List<string>();
+
+                        foreach (DataRow dr in ds.Tables[0].Rows)
+                        {
+                            areas.Add(dr[0].ToString() + "^" + dr[1].ToString());
+                        }
+
+                        str = string.Join("~", areas);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in area load: " + e.Message);
+            }
+
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+        [WebMethod(EnableSession = true)]
+        public static string newrtsmconfirm(string QueryString, string input)
+        {
+            string str = "";
+            try
+            {
+                string user = HttpContext.Current.Session["username"].ToString();
+                using (ITSM_Service.ITSMClient obj = new ITSM_Service.ITSMClient())
+                {
+                    var ds = obj.GetDetails("proc_ITSM", "ITSM", QueryString, input, "", "");
+                    if (ds.Tables[0].Rows.Count > 0)
+                    {
+                        str = ds.Tables[0].Rows[0][0].ToString();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Debug.WriteLine("Error in rtsmconfirm: " + e.Message);
+            }
+            return CryptoHelper.Encrypt(str ?? "");
+        }
+
+    }
+}
+                          $(window).on('load', function () {
+    Checkrtseaccess();
+});
+
+function frmExit() {
+    window.open("index.aspx", "_self");
+}
+
+function decryptResponse(encryptedText) {
+
+    var key = CryptoJS.enc.Utf8.parse("Key4Boss429Mustg");
+    var iv = CryptoJS.enc.Utf8.parse("IV4Boss429MustNg");
+
+    var decrypted = CryptoJS.AES.decrypt(encryptedText, key, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+    });
+
+    return decrypted.toString(CryptoJS.enc.Utf8);
+}
+
+function Checkrtseaccess() {
+    var QueryString = "usercheck";
+    var input = $("[id*=hdUserId]").val();
+
+    $.ajax({
+
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/empaccess",
+        data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+        dataType: "json",
+        success: function (Result) {
+            Result = decryptResponse(Result.d);
+            if (Result > 0) {
+                showTypes1();
+            }
+            else {
+                alert('You Are Not Authorized To View This Page..!!');
+                window.open('Index.aspx', '_self');
+            }
+        },
+        error: function (Result) {
+
+            alert('You Are Not Authorized To View This Page..!!');
+            window.open('Index.aspx', '_self');
+        }
+    });
+}
+
+function showTypes1() {
+
+    ClearAllData();
+    $("#txtBranchName").prop("readonly", false);
+    
+    $("#txtNewRTSE").prop("readonly", false);
+    if ($("#radArea").prop("checked")) {
+
+        $("#se_by_rtse").show();
+        $("#se_by_rtsebr").hide();
+        $("#se_newbranchassign").hide();
+
+    }
+    else if ($("#radBranch").prop("checked")) {
+
+        $("#se_by_rtse").hide();
+        $("#se_by_rtsebr").show();
+        $("#se_newbranchassign").hide();
+    }
+}
+
+function showTypes2() {
+
+    ClearAllData();
+    $("#txtBranchName").prop("readonly", false);
+    $("#txtNewRTSE").prop("readonly", false);
+    $("#se_by_rtse").hide();
+
+    $("#se_by_rtsebr").hide();
+    $("#se_newbranchassign").show();
+}
+function areasearch() {
+
+    getrtse();
+}
+
+
+
+
+function getrtse() {
+
+    var QueryString = "getrtseemp";
+
+    var input = $("#txt_rtse").val().trim();
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/load_empnme",
+        data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+        dataType: "json",
+        success: function (Result) {
+            Result = decryptResponse(Result.d);
+
+            $("#txt_emp_nme").val(Result);
+
+        },
+
+        error: function (Result) {
+            alert(Result);
+        }
+    });
+
+
+
+}
+
+function areanamesrch() {
+
+    getarea();
+}
+function getarea() {
+
+    var QueryString = "getrtsearea";
+
+    var input = $("#txt_emp_nme2").val();
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/load_empnme",
+        data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+        dataType: "json",
+        success: function (Result) {
+            Result = decryptResponse(Result.d);
+
+            $("#txt_rtse_nme").val(Result);
+
+        },
+
+        error: function (Result) {
+            alert(Result);
+        }
+    });
+
+
+
+}
+
+function confirm() {
+
+    var QueryString = "SWAPRTSENAME";
+
+    if ($("#txt_rtse").val() == "") {
+        alert("Please enter RTSE Area");
+
+        return false;
+    }
+    //if ($("#txt_emp_nme").val() == "") {
+
+    //    alert("Please Search current rtse name..");
+    //    return false;
+    //}
+
+    if ($("#txt_emp_nme2").val() == "") {
+
+        alert("Please enter proposed rtse name..");
+        return false;
+    }
+
+    //if ($("#txt_rtse_nme").val() == "") {
+
+    //    alert("search current rtse name");
+    //     return false;
+    // }
+
+    else {
+
+        var input = $("#txt_rtse").val();
+        var typ = $("#txt_emp_nme2").val();
+        var usr = $("[id*=hdUserId]").val();
+        
+        $.ajax({
+            type: "POST",
+            contentType: "application/json; charset=utf-8",
+            url: "RTSE_Detail.aspx/rtsmconfirm",
+            data: "{QueryString:'" + QueryString + "',input : '" + input + "',typ : '" + typ + "',usr : '" + usr + "'}",
+            dataType: "json",
+            success: function (Result) {
+                Result = decryptResponse(Result.d);
+                alert(Result);
+
+                window.open('RTSE_Detail.aspx', '_self');
+
+            },
+
+            error: function (Result) {
+                alert(Result);
+            }
+        });
+
+    }
+
+}
+
+function rtsebrsearch() {
+
+    getrtsearnm();
+}
+
+
+function getrtsearnm() {
+
+    var QueryString = "GETRTSEAREA2";
+
+    var input = $("#txt_rtsenme").val();
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/getrtsebr",
+        data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+        dataType: "json",
+        success: function (Result) {
+            $('#txt_ar_name').empty();
+            $('#txt_ar_name').append($("<option></option>").val("-1").html("Select Area"));
+
+            $.each(Result.d, function (data, value) {
+                var decryptedId = decryptResponse(value.brId);
+                var decryptedName = decryptResponse(value.brName);
+                $('#txt_ar_name').append($("<option></option>").val(decryptedId).html(decryptedName));
+            });
+        },
+        error: function (Result) {
+            alert(Result);
+        }
+    });
+}
+function GetBrlist() {
+    var input = $('#txt_ar_name option:selected').text() + '~~' + $("#txt_rtsenme").val();
+
+    var QueryString = "GETAREABRANCHES";
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/getrtsebr",
+        data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+        dataType: "json",
+        success: function (Result) {
+            $('#ddlbr').empty();
+            $('#ddlbr').append($("<option></option>").val("-1").html("Select Branch"));
+
+            $.each(Result.d, function (data, value) {
+                var decryptedId = decryptResponse(value.brId);
+                var decryptedName = decryptResponse(value.brName);
+                $('#ddlbr').append($("<option></option>").val(decryptedId).html(decryptedName));
+            });
+        },
+        error: function (Result) {
+            alert(Result);
+        }
+    });
+}
+
+function confirmbr() {
+
+    var QueryString = "SWAPRTSEBR";
+
+    if ($("#txt_rtsenme").val() == "") {
+        alert("Please enter RTSE Name");
+
+        return false;
+    }
+    if ($("#txt_ar_name").val() == "-1") {
+
+        alert("Please Select area name..");
+        return false;
+    }
+
+    if ($("#ddlbr").val() == -1) {
+
+        alert("Please select branch..");
+        return false;
+    }
+
+    if ($("#txt_rtse_prop").val() == "") {
+
+        alert("Please enter proposed RTSE name");
+        return false;
+    }
+
+    else {
+
+        var input = $("#ddlbr").val() + "^" + $("#txt_rtse_prop").val();
+        var typ = $('#txt_ar_name option:selected').text();
+        var usr = $("[id*=hdUserId]").val();
+
+        $.ajax({
+            type: "POST",
+            contentType: "application/json; charset=utf-8",
+            url: "RTSE_Detail.aspx/rtsmconfirm",
+            data: "{QueryString:'" + QueryString + "',input : '" + input + "',typ : '" + typ + "',usr : '" + usr + "'}",
+            dataType: "json",
+            success: function (Result) {
+                Result = decryptResponse(Result.d);
+                alert(Result);
+
+                window.open('RTSE_Detail.aspx', '_self');
+
+            },
+
+            error: function (Result) {
+                alert(Result);
+            }
+        });
+
+    }
+
+}
+
+function SearchBranch() {
+   
+    var branchData = $("#txtBranchName").val();
+    $("#hdSearchedBranch").val(branchData);
+    branchId = branchData.split("^")[1];
+   
+    var QueryString = "GETRTSEBRANDTLS";
+
+   
+
+
+    $.ajax({
+        type: "POST",
+        contentType: "application/json; charset=utf-8",
+        url: "RTSE_Detail.aspx/load_brdtls",
+        data: "{QueryString:'" + QueryString + "',input : '" + branchId + "'}",
+        dataType: "json",
+        success: function (Result) {
+
+            var data = decryptResponse(Result.d);
+
+            var arr = data.split("~");
+
+            // Zone
+            var zoneData = arr[0].split("^");
+            var zoneId = zoneData[0];
+            var zoneName = zoneData[1];
+
+            // Region
+            var regionData = arr[1].split("^");
+            var regionId = regionData[0];
+            var regionName = regionData[1];
+
+            // Display only names
+            $("#txtZone").val(zoneName);
+            $("#txtRegion").val(regionName);
+
+            // Store IDs for later use
+            $("#hdZoneId").val(zoneId);
+            $("#hdRegionId").val(regionName);
+            //$("#hdRegionName").val(regionName);
+            $("#txtBranchName").prop("readonly", true);
+           
+        },
+
+        error: function (Result) {
+            alert(Result);
+        }
+    });
+}
+
+//function GetFillArea() {
+//    var regname = $("#hdRegionId").val();
+   
+//    var QueryString = "GETRTSEAREADTLS";
+    
+//    $.ajax({
+//        type: "POST",
+//        contentType: "application/json; charset=utf-8",
+//        url: "RTSE_Detail.aspx/load_areadtls",
+//        data: "{QueryString:'" + QueryString + "',input : '" + regname + "'}",
+//        dataType: "json",
+//        success: function (Result) {
+
+//            var data = decryptResponse(Result.d);
+
+//            $("#ddlArea").empty();
+
+//            $("#ddlArea").append(
+//                $("<option></option>")
+//                    .val("-1")
+//                    .text("Select Area")
+//            );
+
+//            var areas = data.split("~");
+
+//            $.each(areas, function (i, item) {
+
+//                $("#ddlArea").append(
+//                    $("<option></option>")
+//                        .val(item)
+//                        .text(item)
+//                );
+
+//            });
+//        },
+
+//        error: function (Result) {
+//            alert(Result.responseText);
+//        }
+//    });
+    
+//}
+
+function AssignBranch() {
+
+    var QueryString = "SUBMITNEWRTSE";
+
+    if ($("#txtBranchName").val() != $("#hdSearchedBranch").val()) {
+        alert("Branch has been changed. Please click Search again.");
+        return false;
+    }
+    if ($("#txtBranchName").val() == "") {
+        alert("Please enter BranchId or BranchName");
+
+        return false;
+    }
+  
+
+    if ($("#ddlArea").val() == -1) {
+
+        alert("Please select Area..");
+        return false;
+    }
+
+    if ($("#txtNewRTSE").val() == "") {
+
+        alert("Please enter RTSE name");
+        return false;
+    }
+
+    else {
+        var branchData = $("#txtBranchName").val().split("^");
+        var branchId = branchData[1]; 
+        var usr = $("[id*=hdUserId]").val();
+        var AreaName = $("#txtAreaName").val().split("^")[0];
+        var AreaId = $("#txtAreaName").val().split("^")[1];
+        var RTSEId = $("#txtNewRTSE").val().split("^")[1];
+        var input = branchId + "^" + AreaId + "^" + AreaName + "^" + RTSEId + "^" + usr;
+    
+
+        $.ajax({
+            type: "POST",
+            contentType: "application/json; charset=utf-8",
+            url: "RTSE_Detail.aspx/newrtsmconfirm",
+            data: "{QueryString:'" + QueryString + "',input : '" + input + "'}",
+            dataType: "json",
+            success: function (Result) {
+                Result = decryptResponse(Result.d);
+                alert(Result);
+
+                window.open('RTSE_Detail.aspx', '_self');
+
+            },
+
+            error: function (Result) {
+                alert(Result);
+            }
+        });
+
+    }
+
+}
+function DisableRTSE() {
+
+    if ($("#txtNewRTSE").val() != "") {
+        $("#txtNewRTSE").prop("readonly", true);
+    }
+}
+function DisableBranch() {
+
+    if ($("#txtBranchName").val() != "") {
+        $("#txtBranchName").prop("readonly", true);
+    }
+}
+
+
+function ClearAllData() {
+
+    // Branch Assign Section
+    $("#txtBranchName").val("");
+    $("#txtZone").val("");
+    $("#txtRegion").val("");
+    $("#hdZoneId").val("");
+    $("#hdRegionId").val("");
+
+    $("#ddlArea").empty();
+    $("#ddlArea").append(
+        $("<option></option>")
+            .val("-1")
+            .text("Select Area")
+    );
+
+    $("#txtNewRTSE").val("");
+
+    // Area Reassign Section
+    $("#txt_rtse").val("");
+    $("#txt_emp_nme").val("");
+    $("#txt_emp_nme2").val("");
+    $("#txt_rtse_nme").val("");
+
+    // Branch Reassign Section
+    $("#txt_rtsenme").val("");
+    $("#txt_rtse_prop").val("");
+
+    $("#txt_ar_name").empty();
+    $("#txt_ar_name").append('<option value="-1">Select Area</option>');
+
+    $("#ddlbr").empty();
+    $("#ddlbr").append('<option value="-1">Select Branch</option>');
+}
